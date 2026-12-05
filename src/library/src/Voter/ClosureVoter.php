@@ -47,7 +47,7 @@ final readonly class ClosureVoter implements VoterInterface
             return AccessOutcome::abstain('The attribute is not a closure.');
         }
 
-        $name = (new ReflectionFunction($accessRequest->attribute))->name;
+        $name = new ReflectionFunction($accessRequest->attribute)->name;
         $checker = new RequesterBoundChecker($this->accessControlManager, new StaticRequesterProvider($accessRequest->requester), $accessRequest->environment);
 
         if (($accessRequest->attribute)($accessRequest, $checker)) {

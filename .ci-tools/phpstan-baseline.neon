@@ -115,18 +115,6 @@ parameters:
 			path: ../src/library/src/Bridge/Workflow/ExpressionLanguageProvider.php
 
 		-
-			rawMessage: 'Method AccessControl\Bridge\Workflow\GuardListener::onTransition() has parameter $event with generic class Symfony\Component\Workflow\Event\GuardEvent but does not specify its types: T'
-			identifier: missingType.generics
-			count: 1
-			path: ../src/library/src/Bridge/Workflow/GuardListener.php
-
-		-
-			rawMessage: 'Method AccessControl\Bridge\Workflow\GuardListener::validateGuardExpression() has parameter $event with generic class Symfony\Component\Workflow\Event\GuardEvent but does not specify its types: T'
-			identifier: missingType.generics
-			count: 1
-			path: ../src/library/src/Bridge/Workflow/GuardListener.php
-
-		-
 			rawMessage: 'Parameter #2 $expression of method AccessControl\Bridge\Workflow\GuardListener::validateGuardExpression() expects string, mixed given.'
 			identifier: argument.type
 			count: 1
@@ -325,13 +313,13 @@ parameters:
 			path: ../src/library/src/Listener/ConsoleAccessPolicyListener.php
 
 		-
-			rawMessage: 'Property Symfony\Component\Console\Command\TraceableCommand::$arguments (array<string, mixed>) does not accept array<mixed>.'
+			rawMessage: 'Property Symfony\Component\Console\Command\TraceableCommand::$arguments (array<string, mixed>) does not accept array<array|bool|float|int|string|null>.'
 			identifier: assign.propertyType
 			count: 1
 			path: ../src/library/src/Listener/ConsoleAccessPolicyListener.php
 
 		-
-			rawMessage: 'Property Symfony\Component\Console\Command\TraceableCommand::$options (array<string, mixed>) does not accept array<mixed>.'
+			rawMessage: 'Property Symfony\Component\Console\Command\TraceableCommand::$options (array<string, mixed>) does not accept array<array|bool|float|int|string|null>.'
 			identifier: assign.propertyType
 			count: 1
 			path: ../src/library/src/Listener/ConsoleAccessPolicyListener.php
@@ -425,6 +413,12 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: ../src/library/src/Voter/ABAC/AuthenticatedVoter.php
+
+		-
+			rawMessage: 'Only booleans are allowed in an if condition, mixed given.'
+			identifier: if.condNotBoolean
+			count: 1
+			path: ../src/library/src/Voter/ClosureVoter.php
 
 		-
 			rawMessage: 'Method AccessControl\Voter\Expression\ExpressionVoter::getVariables() should return array{token: Symfony\Component\Security\Core\Authentication\Token\TokenInterface|null, user: mixed, object: mixed, subject: mixed, role_names: list<string>, auth_checker: AccessControl\RequesterBoundChecker, environment: AccessControl\AccessEnvironment, actor?: mixed, ...} but returns array{token: Symfony\Component\Security\Core\Authentication\Token\TokenInterface|null, user: mixed, object: mixed, subject: mixed, role_names: mixed, auth_checker: AccessControl\RequesterBoundChecker, environment: AccessControl\AccessEnvironment, actor?: mixed, ...}.'
@@ -523,9 +517,33 @@ parameters:
 			path: ../src/symfony/src/DependencyInjection/AccessControlExtension.php
 
 		-
+			rawMessage: 'Only booleans are allowed in a ternary operator condition, mixed given.'
+			identifier: ternary.condNotBoolean
+			count: 1
+			path: ../src/symfony/src/DependencyInjection/AccessControlExtension.php
+
+		-
+			rawMessage: 'Only booleans are allowed in an if condition, mixed given.'
+			identifier: if.condNotBoolean
+			count: 3
+			path: ../src/symfony/src/DependencyInjection/AccessControlExtension.php
+
+		-
 			rawMessage: 'Only booleans are allowed in an if condition, string|false given.'
 			identifier: if.condNotBoolean
 			count: 2
+			path: ../src/symfony/src/DependencyInjection/AccessControlExtension.php
+
+		-
+			rawMessage: 'Only booleans are allowed in ||, mixed given on the left side.'
+			identifier: booleanOr.leftNotBoolean
+			count: 1
+			path: ../src/symfony/src/DependencyInjection/AccessControlExtension.php
+
+		-
+			rawMessage: 'Only booleans are allowed in ||, mixed given on the right side.'
+			identifier: booleanOr.rightNotBoolean
+			count: 6
 			path: ../src/symfony/src/DependencyInjection/AccessControlExtension.php
 
 		-

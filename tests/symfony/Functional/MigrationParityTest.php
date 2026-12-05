@@ -109,7 +109,7 @@ final class MigrationParityTest extends WebTestCase
     }
 
     /**
-     * What a template loses on the way out, said here rather than discovered in production. The four
+     * What a template loses on the way out, said here rather than discovered in production. The
      * impersonation functions and access_decision() are Security's, kept by its own extension where
      * it is registered and simply absent where it is not.
      *

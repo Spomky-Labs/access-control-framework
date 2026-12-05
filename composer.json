@@ -35,9 +35,6 @@
         "symfony/http-kernel": "^8.1"
     },
     "require-dev": {
-        "matthiasnoback/symfony-config-test": "^6.0",
-        "matthiasnoback/symfony-dependency-injection-test": "^6.0",
-        "phpunit/phpunit": "^13.3",
         "psr/cache": "^3.0",
         "roave/security-advisories": "dev-latest",
         "symfony/browser-kit": "^8.1",
@@ -85,10 +82,6 @@
         }
     },
     "config": {
-        "allow-plugins": {
-            "infection/extension-installer": true,
-            "phpstan/extension-installer": true
-        },
         "sort-packages": true
     },
     "extra": {

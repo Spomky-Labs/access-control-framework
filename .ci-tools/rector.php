@@ -14,8 +14,11 @@ use Rector\Symfony\Symfony73\Rector\Class_\GetFiltersAndFunctionsToAsTwigAttribu
 use Rector\ValueObject\PhpVersion;
 
 $builder = RectorConfig::configure();
+// PHPUnit is not a dependency of the project: it comes with the phpqa image. Loading its autoloader at bootstrap lets
+// Rector see PHPUnit\Framework\TestCase; through withAutoloadPaths() it does not, the assertions of the tests become
+// calls to unknown methods, and ArrayToFirstClassCallableRector rewrites a callable array the suite asserts on.
 if (file_exists('/tools/.composer/vendor-bin/phpunit/vendor/autoload.php')) {
-    $builder->withAutoloadPaths(['/tools/.composer/vendor-bin/phpunit/vendor/autoload.php']);
+    $builder->withBootstrapFiles(['/tools/.composer/vendor-bin/phpunit/vendor/autoload.php']);
 }
 $builder->withSets([SetList::DEAD_CODE, LevelSetList::UP_TO_PHP_84, PHPUnitSetList::PHPUNIT_CODE_QUALITY]);
 $builder->withComposerBased(twig: true, phpunit: true, symfony: true);

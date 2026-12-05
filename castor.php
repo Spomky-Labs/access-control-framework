@@ -121,16 +121,16 @@ function install(bool $lowest = false): void
 }
 
 /**
- * Deliberately "phpunit" and not a pinned "phpunit-NN" from the image: a project is tested with the
- * PHPUnit it requires. Measured, the image's 11 reports 27 failures that are none, the suite calling
- * expectExceptionMessageIsOrContains(), which PHPUnit only grew in 12.
+ * PHPUnit comes from the image, pinned to its major 13: the suite calls expectExceptionMessageIsOrContains(),
+ * which the image's phpunit-11 and phpunit-12 do not have. Pinned rather than the image's "phpunit", which
+ * follows the newest PHPUnit the PHP version supports and would move the suite to the next major unasked.
  */
 #[AsTask(description: 'Run PHPUnit tests with coverage', namespace: 'qa', ignoreValidationErrors: true)]
 function phpunit(#[AsRawTokens] array $args = []): void
 {
     phpqa(
         [
-            'composer', 'exec', '--', 'phpunit',
+            'composer', 'exec', '--', 'phpunit-13',
             '--coverage-xml', '.ci-tools/coverage',
             '--log-junit=.ci-tools/coverage/junit.xml',
             '--configuration', '.ci-tools/phpunit.xml.dist',

@@ -148,9 +148,7 @@ final class AccessControlManager implements AccessControlManagerInterface
                     continue;
                 }
             } else {
-                if (! isset($this->votersCacheAttributes[$keyAttribute][$key])) {
-                    $this->votersCacheAttributes[$keyAttribute][$key] = $voter->supportsAttribute($accessRequest->attribute);
-                }
+                $this->votersCacheAttributes[$keyAttribute][$key] ??= $voter->supportsAttribute($accessRequest->attribute);
                 if (! $this->votersCacheAttributes[$keyAttribute][$key]) {
                     continue;
                 }

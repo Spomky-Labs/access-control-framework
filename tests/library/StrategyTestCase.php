@@ -31,9 +31,7 @@ abstract class StrategyTestCase extends TestCase
 
     protected function getTokenStorage(): TokenStorageInterface
     {
-        if ($this->tokenStorage === null) {
-            $this->tokenStorage = new FakeTokenStorage();
-        }
+        $this->tokenStorage ??= new FakeTokenStorage();
 
         return $this->tokenStorage;
     }
@@ -71,9 +69,7 @@ abstract class StrategyTestCase extends TestCase
 
     protected function getEventDispatcher(): FakeEventDispatcher
     {
-        if ($this->eventDispatcher === null) {
-            $this->eventDispatcher = new FakeEventDispatcher();
-        }
+        $this->eventDispatcher ??= new FakeEventDispatcher();
 
         return $this->eventDispatcher;
     }

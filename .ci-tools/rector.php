@@ -6,9 +6,10 @@ use Rector\Config\RectorConfig;
 use Rector\Php80\Rector\Ternary\GetDebugTypeRector;
 use Rector\PHPUnit\CodeQuality\Rector\Class_\PreferPHPUnitThisCallRector;
 use Rector\PHPUnit\Set\PHPUnitSetList;
-use Rector\Renaming\Rector\String_\RenameStringRector;
 use Rector\Set\ValueObject\LevelSetList;
 use Rector\Set\ValueObject\SetList;
+use Rector\Symfony\CodeQuality\Rector\Class_\EventSubscriberToAttributeRector;
+use Rector\Symfony\Symfony51\Rector\String_\PreviousAdminRoleToIsImpersonatorRector;
 use Rector\Symfony\Symfony73\Rector\Class_\GetFiltersAndFunctionsToAsTwigAttributeRector;
 use Rector\ValueObject\PhpVersion;
 
@@ -28,12 +29,16 @@ $builder->withPaths([
 ]);
 $builder->withSkip([
     PreferPHPUnitThisCallRector::class,
-    // Rewrites bare strings off Symfony's rename map, and 'ROLE_PREVIOUS_ADMIN' => 'IS_IMPERSONATOR'
-    // conflates the two vocabularies this component keeps apart: a role name, read by RoleVoter off
-    // its ROLE_ prefix, and an authentication state, read by AuthenticatedVoter. Measured on the
-    // parity tests, which name the old value on purpose: one broke, and the other silently collapsed
-    // two distinct assertions into the same one twice, staying green.
-    RenameStringRector::class,
+    // Rewrites 'ROLE_PREVIOUS_ADMIN' into 'IS_IMPERSONATOR', which conflates the two vocabularies
+    // this component keeps apart: a role name, read by RoleVoter off its ROLE_ prefix, and an
+    // authentication state, read by AuthenticatedVoter. Measured on the parity tests, which name the
+    // old value on purpose: one broke, and the other silently collapsed two distinct assertions into
+    // the same one twice, staying green. Rector used to do it through RenameStringRector.
+    PreviousAdminRoleToIsImpersonatorRector::class,
+    // Drops EventSubscriberInterface for #[AsEventListener]. The bundle tags these services
+    // kernel.event_subscriber, which RegisterListenersPass refuses on a class without the interface,
+    // and an application using the library alone registers them with addSubscriber().
+    EventSubscriberToAttributeRector::class,
     // Collapses the subject key to get_debug_type(), where AccessDecisionManager::getVoters() keys on
     // is_object($object) ? $object::class : get_debug_type($object). VoterAdapter mirrors that line so
     // an application's CacheableVoterInterface::supportsType() is asked the same string by both

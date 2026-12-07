@@ -2,8 +2,6 @@
 
 ![Build Status](https://github.com/Spomky-Labs/access-control-framework/workflows/📁%20PHP%20CI/badge.svg)
 
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/Spomky-Labs/access-control-framework/badge)](https://api.securityscorecards.dev/projects/github.com/Spomky-Labs/access-control-framework)
-
 **Access Control** decides whether a requester is allowed to perform an action on a subject. It is authorization on its
 own: voters, combining algorithms, access policies declared as attributes, and decisions that say why they were reached,
 none of which needs an authentication stack to exist.

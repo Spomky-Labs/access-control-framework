@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AccessControl\Tests\Bundle\Controller;
 
 use AccessControl\AccessControlManager;
+use AccessControl\AccessDecision;
 use AccessControl\AccessOutcome;
 use AccessControl\Bundle\Controller\AccessControlTrait;
 use AccessControl\Exception\AccessDeniedException;
@@ -137,6 +138,46 @@ final class AccessControlTraitTest extends TestCase
     }
 
     /**
+     * The decision itself, which the base controller only gives through Security and which raises
+     * a LogicException without it.
+     */
+    public function testTheDecisionIsTheComponentsWithoutSecurity()
+    {
+        $controller = $this->controller();
+        $controller->setContainer($this->container(accessControl: true));
+
+        $granted = $controller->decision('ROLE_ADMIN');
+        $denied = $controller->decision('ROLE_ACCOUNTANT');
+
+        static::assertInstanceOf(AccessDecision::class, $granted);
+        static::assertTrue($granted->isGranted());
+        static::assertSame('ROLE_ADMIN', $granted->accessRequest->attribute);
+        static::assertFalse($denied->isGranted());
+    }
+
+    /**
+     * The type of the answer does not depend on the bundles installed: with Security too, the
+     * decision is the component's, whose bridge reaches the same voters anyway.
+     */
+    public function testTheDecisionIsTheComponentsWithSecurityToo()
+    {
+        $authorizationChecker = static::createStub(AuthorizationCheckerInterface::class);
+        $authorizationChecker->method('isGranted')
+            ->willReturn(false);
+
+        $container = $this->container(accessControl: true);
+        $container->set('security.authorization_checker', $authorizationChecker);
+
+        $controller = $this->controller();
+        $controller->setContainer($container);
+
+        $decision = $controller->decision('ROLE_ADMIN');
+
+        static::assertInstanceOf(AccessDecision::class, $decision);
+        static::assertTrue($decision->isGranted());
+    }
+
+    /**
      * The services of the base controller have to survive, the trait adding to them rather than
      * taking their place.
      */
@@ -162,10 +203,16 @@ final class AccessControlTraitTest extends TestCase
             {
                 return $this->isGranted($attribute);
             }
+
+            public function decision(mixed $attribute): AccessDecision
+            {
+                return $this->getAccessControlDecision($attribute);
+            }
         };
         $controller->setContainer($this->container(accessControl: true));
 
         static::assertTrue($controller->ask('ROLE_ADMIN'));
+        static::assertTrue($controller->decision('ROLE_ADMIN')->isGranted());
         static::assertArrayHasKey('router', $controller::getSubscribedServices());
     }
 
@@ -187,6 +234,11 @@ final class AccessControlTraitTest extends TestCase
             public function denyWithoutAMessage(mixed $attribute): void
             {
                 $this->denyAccessUnlessGranted($attribute);
+            }
+
+            public function decision(mixed $attribute): AccessDecision
+            {
+                return $this->getAccessControlDecision($attribute);
             }
         };
     }

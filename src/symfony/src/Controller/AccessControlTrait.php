@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AccessControl\Bundle\Controller;
 
+use AccessControl\AccessDecision;
 use AccessControl\Exception\AccessDeniedException;
 use AccessControl\RequesterBoundChecker;
 use function func_get_args;
@@ -49,6 +50,21 @@ trait AccessControlTrait
 
         return $this->container->get('access_control.checker')
             ->isGranted($attribute, $subject);
+    }
+
+    /**
+     * The decision the component made, its votes and their reasons included, whether Security is
+     * there or not.
+     *
+     * Not getAccessDecision(): the parent declares that one with Security's AccessDecision as its
+     * return type, and a trait method returning the component's is not compatible with it, PHP
+     * refusing the class. The distinct name also keeps the type of the answer independent of the
+     * bundles installed, as access_control_decision() does in templates.
+     */
+    protected function getAccessControlDecision(mixed $attribute, mixed $subject = null): AccessDecision
+    {
+        return $this->container->get('access_control.checker')
+            ->decide($attribute, $subject);
     }
 
     /**

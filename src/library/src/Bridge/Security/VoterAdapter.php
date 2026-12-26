@@ -6,11 +6,13 @@ namespace AccessControl\Bridge\Security;
 
 use AccessControl\AccessOutcome;
 use AccessControl\AccessRequest;
+use AccessControl\DecisionVote;
 use AccessControl\VoterInterface;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\CacheableVoterInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface as SecurityVoterInterface;
+use function array_values;
 use function is_object;
 use function is_string;
 use function sprintf;
@@ -60,6 +62,9 @@ final readonly class VoterAdapter implements VoterInterface
     /**
      * A voter of Security is typed on a token and cannot be handed anything else, so a requester of
      * another kind leaves it with nothing to say rather than with an error.
+     *
+     * Each reason the voter added stays apart, and what it wrote in Vote::$extraData is carried
+     * over for the combining algorithm, which reads it back through StrategyAdapter.
      */
     public function vote(AccessRequest $accessRequest): AccessOutcome
     {
@@ -69,12 +74,12 @@ final readonly class VoterAdapter implements VoterInterface
 
         $vote = new Vote();
         $result = $this->voter->vote($accessRequest->requester, $accessRequest->subject, [$accessRequest->attribute], $vote);
-        $reason = $vote->reasons ? implode(' ', $vote->reasons) : null;
-
-        return match ($result) {
-            SecurityVoterInterface::ACCESS_GRANTED => AccessOutcome::grant($reason),
-            SecurityVoterInterface::ACCESS_DENIED => AccessOutcome::deny($reason),
-            default => AccessOutcome::abstain($reason),
+        $decision = match ($result) {
+            SecurityVoterInterface::ACCESS_GRANTED => DecisionVote::ACCESS_GRANTED,
+            SecurityVoterInterface::ACCESS_DENIED => DecisionVote::ACCESS_DENIED,
+            default => DecisionVote::ACCESS_ABSTAIN,
         };
+
+        return new AccessOutcome($decision, array_values($vote->reasons), extraData: $vote->extraData);
     }
 }

@@ -9,6 +9,7 @@ use AccessControl\Event\AccessDecisionEvents;
 use AccessControl\Event\VoteEvent;
 use AccessControl\VoterInterface;
 use PHPUnit\Framework\Constraint\Constraint;
+use function implode;
 use function sprintf;
 
 /**
@@ -59,7 +60,7 @@ final class AccessWasDeniedBy extends Constraint
                 '  %s cast %s%s',
                 $event->voter::class,
                 $event->voterOutcome->decision->value,
-                $event->voterOutcome->reason !== null ? ': ' . $event->voterOutcome->reason : '',
+                $event->voterOutcome->reasons !== [] ? ': ' . implode(' ', $event->voterOutcome->reasons) : '',
             ),
             $other->getVotes(),
         );

@@ -33,7 +33,7 @@ final class WhenHandlerTest extends TestCase
         $outcome = $this->evaluate(new When(new Expression('false'), [self::denying()]));
 
         static::assertSame(DecisionVote::ACCESS_ABSTAIN, $outcome->decision);
-        static::assertSame('The condition (false) does not hold.', $outcome->reason);
+        static::assertSame(['The condition (false) does not hold.'], $outcome->reasons);
     }
 
     public function testAConditionThatHoldsRequiresTheChildren()
@@ -84,7 +84,7 @@ final class WhenHandlerTest extends TestCase
         $outcome = $this->evaluate(new When(new Expression('true'), [self::abstaining()]));
 
         static::assertSame(DecisionVote::ACCESS_ABSTAIN, $outcome->decision);
-        static::assertSame('No nested access policy applied.', $outcome->reason);
+        static::assertSame(['No nested access policy applied.'], $outcome->reasons);
     }
 
     public function testAConditionThatHoldsOverNothingAbstains()

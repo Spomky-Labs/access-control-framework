@@ -31,8 +31,12 @@ readonly class AccessDecision
 
         $reasons = [];
         foreach ($this->votes as $vote) {
-            if ($vote->outcome->decision === $decision && $vote->outcome->reason !== null) {
-                $reasons[$vote->outcome->reason] = true;
+            if ($vote->outcome->decision !== $decision) {
+                continue;
+            }
+
+            foreach ($vote->outcome->reasons as $reason) {
+                $reasons[$reason] = true;
             }
         }
 

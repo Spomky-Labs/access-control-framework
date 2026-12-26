@@ -31,7 +31,7 @@ final class AtLeastOneOfHandlerTest extends TestCase
         $outcome = $this->evaluate(new AtLeastOneOf([self::denying(), self::granting('The user is an editor.'), self::denying()]));
 
         static::assertSame(DecisionVote::ACCESS_GRANTED, $outcome->decision);
-        static::assertSame('The user is an editor.', $outcome->reason);
+        static::assertSame(['The user is an editor.'], $outcome->reasons);
     }
 
     /**
@@ -43,7 +43,7 @@ final class AtLeastOneOfHandlerTest extends TestCase
         $outcome = $this->evaluate(new AtLeastOneOf([self::denying('Not an editor.'), self::denying('Not an admin.')]));
 
         static::assertSame(DecisionVote::ACCESS_DENIED, $outcome->decision);
-        static::assertSame('Not an editor.', $outcome->reason);
+        static::assertSame(['Not an editor.'], $outcome->reasons);
     }
 
     public function testADenialSurvivesLaterAbstentions()
@@ -51,7 +51,7 @@ final class AtLeastOneOfHandlerTest extends TestCase
         $outcome = $this->evaluate(new AtLeastOneOf([self::abstaining(), self::denying('Not an admin.'), self::abstaining()]));
 
         static::assertSame(DecisionVote::ACCESS_DENIED, $outcome->decision);
-        static::assertSame('Not an admin.', $outcome->reason);
+        static::assertSame(['Not an admin.'], $outcome->reasons);
     }
 
     public function testChildrenThatAllAbstain()
@@ -59,7 +59,7 @@ final class AtLeastOneOfHandlerTest extends TestCase
         $outcome = $this->evaluate(new AtLeastOneOf([self::abstaining(), self::abstaining()]));
 
         static::assertSame(DecisionVote::ACCESS_ABSTAIN, $outcome->decision);
-        static::assertSame('No nested access policy applied.', $outcome->reason);
+        static::assertSame(['No nested access policy applied.'], $outcome->reasons);
     }
 
     public function testAnEmptyCompositeAbstains()

@@ -102,7 +102,7 @@ class AccessControlDataCollector extends DataCollector implements LateDataCollec
                     'policy' => new ClassStub($event->accessPolicy::class),
                     'attribute' => $event->accessPolicy instanceof AccessPolicy ? $event->accessPolicy->attribute : null,
                     'decision' => $event->outcome->decision->value,
-                    'reason' => $event->outcome->reason,
+                    'reasons' => $event->outcome->reasons,
                 ];
 
                 continue;
@@ -229,7 +229,7 @@ class AccessControlDataCollector extends DataCollector implements LateDataCollec
             $votes[] = self::describe($cast->voter) + [
                 'voter' => null,
                 'decision' => $cast->outcome->decision->value,
-                'reason' => $cast->outcome->reason,
+                'reasons' => $cast->outcome->reasons,
                 'weight' => $cast->outcome->weight,
             ];
         }

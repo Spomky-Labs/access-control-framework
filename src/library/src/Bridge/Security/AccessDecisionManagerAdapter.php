@@ -5,16 +5,12 @@ declare(strict_types=1);
 namespace AccessControl\Bridge\Security;
 
 use AccessControl\AccessControlManagerInterface;
-use AccessControl\AccessDecision as AccessControlDecision;
 use AccessControl\AccessRequest;
 use AccessControl\DecisionVote;
 use AccessControl\Event\AccessQueryEvent;
-use AccessControl\VoterInterface as AccessControlVoterInterface;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\AccessDecision;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
-use Symfony\Component\Security\Core\Authorization\Voter\Vote;
-use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use function is_bool;
 
@@ -68,7 +64,7 @@ final readonly class AccessDecisionManagerAdapter implements AccessDecisionManag
 
         foreach ($attributes as $attribute) {
             $decision = $this->accessControlManager->decide(new AccessRequest($token, $attribute, $object), $this->strategy);
-            $votes = [...$votes, ...$this->translateVotes($decision)];
+            $votes = [...$votes, ...SecurityVotes::of($decision->votes)];
 
             if ($decision->decision === DecisionVote::ACCESS_GRANTED) {
                 $granted = true;
@@ -84,40 +80,5 @@ final readonly class AccessDecisionManagerAdapter implements AccessDecisionManag
         $this->dispatcher?->dispatch(new AccessQueryEvent($granted ? DecisionVote::ACCESS_GRANTED : DecisionVote::ACCESS_DENIED, self::ORIGIN));
 
         return $granted;
-    }
-
-    /**
-     * @return list<Vote>
-     */
-    private function translateVotes(AccessControlDecision $decision): array
-    {
-        $votes = [];
-
-        foreach ($decision->votes as $cast) {
-            $vote = new Vote();
-            $vote->voter = self::nameOf($cast->voter);
-            $vote->result = match ($cast->outcome->decision) {
-                DecisionVote::ACCESS_GRANTED => VoterInterface::ACCESS_GRANTED,
-                DecisionVote::ACCESS_DENIED => VoterInterface::ACCESS_DENIED,
-                DecisionVote::ACCESS_ABSTAIN => VoterInterface::ACCESS_ABSTAIN,
-            };
-
-            if ($cast->outcome->reason !== null) {
-                $vote->addReason($cast->outcome->reason);
-            }
-
-            $votes[] = $vote;
-        }
-
-        return $votes;
-    }
-
-    /**
-     * The application's own voter rather than the adapter this bridge wrapped it in, which is what
-     * Security reported before the switch and what a template asking who refused expects to read.
-     */
-    private static function nameOf(AccessControlVoterInterface $voter): string
-    {
-        return $voter instanceof VoterAdapter ? $voter->voter::class : $voter::class;
     }
 }

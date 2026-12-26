@@ -101,7 +101,7 @@ final class AccessControlDataCollectorTest extends TestCase
         static::assertCount(1, $votes);
         static::assertSame(RoleVoter::class, (string) $votes[0]['voter']);
         static::assertSame('ACCESS_DENIED', $votes[0]['decision']);
-        static::assertSame('The user does not have the required role.', $votes[0]['reason']);
+        static::assertSame(['The user does not have the required role.'], $votes[0]['reasons']->getValue(true));
     }
 
     /**

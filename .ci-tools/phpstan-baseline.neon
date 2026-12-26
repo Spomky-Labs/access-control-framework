@@ -91,12 +91,6 @@ parameters:
 			path: ../src/library/src/Bridge/Security/IsGrantedListener.php
 
 		-
-			rawMessage: 'Only booleans are allowed in a ternary operator condition, list<string> given.'
-			identifier: ternary.condNotBoolean
-			count: 1
-			path: ../src/library/src/Bridge/Security/VoterAdapter.php
-
-		-
 			rawMessage: 'Parameter #2 ...$values of function sprintf expects bool|float|int|string|null, mixed given.'
 			identifier: argument.type
 			count: 1

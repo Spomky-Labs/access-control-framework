@@ -73,7 +73,7 @@ trait AccessDecisionStrategyTestTrait
      */
     final protected static function getCastVote(DecisionVote $vote, ?string $reason = null, int|float $weight = 1): CastVote
     {
-        return new CastVote(static::getVoter($vote, $weight), new AccessOutcome($vote, $reason, $weight));
+        return new CastVote(static::getVoter($vote, $weight), new AccessOutcome($vote, $reason === null ? [] : [$reason], $weight));
     }
 
     final protected static function getVoter(DecisionVote $vote, int|float $weight = 1): VoterInterface
@@ -87,7 +87,7 @@ trait AccessDecisionStrategyTestTrait
 
             public function vote(AccessRequest $accessRequest): AccessOutcome
             {
-                return new AccessOutcome($this->vote, null, $this->weight);
+                return new AccessOutcome($this->vote, [], $this->weight);
             }
 
             public function supportsAttribute(mixed $attribute): bool

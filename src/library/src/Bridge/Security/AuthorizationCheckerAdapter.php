@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace AccessControl\Bridge\Security;
 
 use AccessControl\AccessControlManagerInterface;
-use AccessControl\AccessDecision as AccessControlDecision;
 use AccessControl\DecisionVote;
 use AccessControl\Requester\RequesterProviderInterface;
 use AccessControl\Requester\StaticRequesterProvider;
@@ -17,8 +16,6 @@ use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\AccessDecision;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Authorization\UserAuthorizationCheckerInterface;
-use Symfony\Component\Security\Core\Authorization\Voter\Vote;
-use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
 /**
@@ -83,39 +80,9 @@ final readonly class AuthorizationCheckerAdapter implements AuthorizationChecker
 
         if ($accessDecision !== null) {
             $accessDecision->isGranted = $granted;
-            $accessDecision->votes = $this->translateVotes($decision);
+            $accessDecision->votes = SecurityVotes::of($decision->votes);
         }
 
         return $granted;
-    }
-
-    /**
-     * The application's own voter rather than the adapter this bridge wrapped it in, which is what
-     * Security reported before the switch and what a template asking who refused expects to read.
-     *
-     * @return list<Vote>
-     */
-    private function translateVotes(AccessControlDecision $decision): array
-    {
-        $votes = [];
-
-        foreach ($decision->votes as $cast) {
-            $voter = $cast->voter;
-            $vote = new Vote();
-            $vote->voter = $voter instanceof VoterAdapter ? $voter->voter::class : $voter::class;
-            $vote->result = match ($cast->outcome->decision) {
-                DecisionVote::ACCESS_GRANTED => VoterInterface::ACCESS_GRANTED,
-                DecisionVote::ACCESS_DENIED => VoterInterface::ACCESS_DENIED,
-                DecisionVote::ACCESS_ABSTAIN => VoterInterface::ACCESS_ABSTAIN,
-            };
-
-            if ($cast->outcome->reason !== null) {
-                $vote->addReason($cast->outcome->reason);
-            }
-
-            $votes[] = $vote;
-        }
-
-        return $votes;
     }
 }

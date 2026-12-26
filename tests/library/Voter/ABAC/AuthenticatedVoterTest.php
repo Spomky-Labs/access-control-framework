@@ -47,7 +47,7 @@ final class AuthenticatedVoterTest extends TestCase
             ->vote(new AccessRequest('an-api-key', 'IS_AUTHENTICATED_FULLY'));
 
         static::assertSame(DecisionVote::ACCESS_ABSTAIN, $outcome->decision);
-        static::assertSame('The requester is not an instance of TokenInterface.', $outcome->reason);
+        static::assertSame(['The requester is not an instance of TokenInterface.'], $outcome->reasons);
     }
 
     public function testUnknownAttributeMakesTheVoterAbstain(): void
@@ -97,7 +97,7 @@ final class AuthenticatedVoterTest extends TestCase
             ->vote(new AccessRequest(new FakeToken(new FakeUser()), 'IS_AUTHENTICATED_FULLY'));
 
         static::assertSame(DecisionVote::ACCESS_DENIED, $outcome->decision);
-        static::assertSame('No authentication trust resolver is available.', $outcome->reason);
+        static::assertSame(['No authentication trust resolver is available.'], $outcome->reasons);
     }
 
     /**

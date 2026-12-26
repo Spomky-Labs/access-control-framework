@@ -108,6 +108,10 @@ final readonly class IsGrantedListener implements EventSubscriberInterface
     /**
      * The request is read here rather than through a When composite: the point is to reproduce what
      * Security did with this very attribute, not to restate it in the component's own words.
+     *
+     * A status code throws the exception class of that status, as Security does since Symfony 8.2:
+     * a NotFoundHttpException for a 404, not an HttpException carrying one, so that whatever reads
+     * the class rather than the code keeps working when the stack changes.
      */
     private function enforce(IsGranted $attribute, ControllerArgumentsEvent $event): void
     {
@@ -136,7 +140,7 @@ final readonly class IsGrantedListener implements EventSubscriberInterface
         $message = $attribute->message ?: 'Access Denied.';
 
         if ($attribute->statusCode !== null) {
-            throw new HttpException($attribute->statusCode, $message, code: $attribute->exceptionCode ?? 0);
+            throw HttpException::fromStatusCode($attribute->statusCode, $message, code: $attribute->exceptionCode ?? 0);
         }
 
         throw new AccessDeniedException($message, $attribute->exceptionCode ?? 403);

@@ -31,7 +31,7 @@ final class ExpressionVoterTest extends TestCase
             ->vote(new AccessRequest(new FakeToken(new FakeUser()), 'ROLE_ADMIN'));
 
         static::assertSame(DecisionVote::ACCESS_ABSTAIN, $outcome->decision);
-        static::assertSame('The attribute is not an expression.', $outcome->reason);
+        static::assertSame(['The attribute is not an expression.'], $outcome->reasons);
     }
 
     public function testTheFailingExpressionIsReported(): void
@@ -42,7 +42,7 @@ final class ExpressionVoterTest extends TestCase
             ->vote(new AccessRequest(new FakeToken(new FakeUser()), $expression));
 
         static::assertSame(DecisionVote::ACCESS_DENIED, $outcome->decision);
-        static::assertSame('Expression ("ROLE_SUPER_ADMIN" in role_names) is false.', $outcome->reason);
+        static::assertSame(['Expression ("ROLE_SUPER_ADMIN" in role_names) is false.'], $outcome->reasons);
     }
 
     public function testTheSatisfiedExpressionIsReported(): void
@@ -53,7 +53,7 @@ final class ExpressionVoterTest extends TestCase
             ->vote(new AccessRequest(new FakeToken(new FakeUser()), $expression));
 
         static::assertSame(DecisionVote::ACCESS_GRANTED, $outcome->decision);
-        static::assertSame('Expression ("ROLE_USER" in role_names and is_authenticated()) is true.', $outcome->reason);
+        static::assertSame(['Expression ("ROLE_USER" in role_names and is_authenticated()) is true.'], $outcome->reasons);
     }
 
     public function testARequesterThatIsNotATokenLeavesTheTokenVariableNull(): void

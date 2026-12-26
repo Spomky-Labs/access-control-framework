@@ -40,6 +40,6 @@ final readonly class AccessPolicyHandler implements AccessPolicyHandlerInterface
 
         $accessDecision = $this->accessControlManager->decide($accessRequest, $accessPolicy->strategy);
 
-        return new AccessOutcome($accessDecision->decision, $accessDecision->reason);
+        return new AccessOutcome($accessDecision->decision, $accessDecision->reason === null ? [] : [$accessDecision->reason]);
     }
 }

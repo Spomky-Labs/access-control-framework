@@ -9,6 +9,7 @@ use AccessControl\AccessRequest;
 use AccessControl\Bridge\Security\VoterAdapter;
 use AccessControl\DecisionVote;
 use AccessControl\Strategy\PermitOverridesStrategy;
+use AccessControl\Tests\Fixtures\ExplainingSecurityVoter;
 use AccessControl\Tests\Fixtures\FakeToken;
 use AccessControl\Tests\Fixtures\FakeUser;
 use AccessControl\Tests\Fixtures\Post;
@@ -46,14 +47,29 @@ final class VoterAdapterTest extends TestCase
     {
         $adapter = new VoterAdapter($this->voter(SecurityVoterInterface::ACCESS_DENIED, ['Not the author.', 'Not an editor.']));
 
-        static::assertSame('Not the author. Not an editor.', $adapter->vote(new AccessRequest($this->token(), 'EDIT'))->reason);
+        static::assertSame(['Not the author.', 'Not an editor.'], $adapter->vote(new AccessRequest($this->token(), 'EDIT'))->reasons);
     }
 
-    public function testAnUnwrittenReasonStaysNull()
+    public function testAnUnwrittenReasonLeavesTheListEmpty()
     {
         $adapter = new VoterAdapter($this->voter(SecurityVoterInterface::ACCESS_GRANTED));
 
-        static::assertNull($adapter->vote(new AccessRequest($this->token(), 'EDIT'))->reason);
+        static::assertSame([], $adapter->vote(new AccessRequest($this->token(), 'EDIT'))->reasons);
+    }
+
+    /**
+     * What a voter hands the combining algorithm through Vote::$extraData, since Symfony 7.4. The
+     * outcome is the only thing that crosses the boundary, so it has to carry the data across.
+     */
+    public function testTheExtraDataIsCarriedOver()
+    {
+        $adapter = new VoterAdapter(new ExplainingSecurityVoter(SecurityVoterInterface::ACCESS_DENIED, [], [
+            'score' => 3,
+        ]));
+
+        static::assertSame([
+            'score' => 3,
+        ], $adapter->vote(new AccessRequest($this->token(), 'EDIT'))->extraData);
     }
 
     /**
@@ -67,7 +83,7 @@ final class VoterAdapterTest extends TestCase
         $outcome = $adapter->vote(new AccessRequest(new StandaloneRequester(['ROLE_ADMIN']), 'EDIT'));
 
         static::assertSame(DecisionVote::ACCESS_ABSTAIN, $outcome->decision);
-        static::assertStringContainsString('only votes on a security token', (string) $outcome->reason);
+        static::assertStringContainsString('only votes on a security token', $outcome->reasons[0] ?? '');
     }
 
     public function testACacheableVoterKeepsItsFiltering()

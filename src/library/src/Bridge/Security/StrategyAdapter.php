@@ -6,10 +6,11 @@ namespace AccessControl\Bridge\Security;
 
 use AccessControl\AccessDecision;
 use AccessControl\AccessRequest;
-use AccessControl\DecisionVote;
 use AccessControl\Strategy\StrategyInterface;
+use Stringable;
+use Symfony\Component\Security\Core\Authorization\AccessDecision as SecurityAccessDecision;
 use Symfony\Component\Security\Core\Authorization\Strategy\AccessDecisionStrategyInterface;
-use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface as SecurityVoterInterface;
+use function get_debug_type;
 use function is_array;
 use function sprintf;
 
@@ -22,6 +23,11 @@ use function sprintf;
  *
  * Whether all voters abstaining ends in a grant is settled inside the adapted strategy, which is
  * where Security settles it, so the manager never sees an abstention from here.
+ *
+ * The strategy is handed the decision Security's own manager hands it since Symfony 8.0, its votes
+ * carrying the reasons and the data the voters gave, so that an algorithm reading
+ * $accessDecision->votes, which is what Vote::$extraData was written for, does not read nothing
+ * once the bundle is installed. The verdict is written back on it, as that manager does.
  */
 final readonly class StrategyAdapter implements StrategyInterface
 {
@@ -39,16 +45,16 @@ final readonly class StrategyAdapter implements StrategyInterface
     public function evaluate(AccessRequest $accessRequest, iterable $votes): AccessDecision
     {
         $votes = is_array($votes) ? $votes : iterator_to_array($votes, false);
+        $securityVotes = SecurityVotes::of($votes);
+        $accessDecision = new SecurityAccessDecision();
+        $accessDecision->strategy = $this->strategy instanceof Stringable ? (string) $this->strategy : get_debug_type($this->strategy);
+        $accessDecision->votes = $securityVotes;
 
-        $granted = $this->strategy->decide((static function () use ($votes) {
-            foreach ($votes as $vote) {
-                yield match ($vote->outcome->decision) {
-                    DecisionVote::ACCESS_GRANTED => SecurityVoterInterface::ACCESS_GRANTED,
-                    DecisionVote::ACCESS_DENIED => SecurityVoterInterface::ACCESS_DENIED,
-                    default => SecurityVoterInterface::ACCESS_ABSTAIN,
-                };
+        $granted = $accessDecision->isGranted = $this->strategy->decide((static function () use ($securityVotes) {
+            foreach ($securityVotes as $vote) {
+                yield $vote->result;
             }
-        })());
+        })(), $accessDecision);
 
         return $granted
             ? AccessDecision::grant($accessRequest, $votes, sprintf('"%s" granted access.', $this->strategy::class))

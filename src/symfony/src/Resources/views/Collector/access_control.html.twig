@@ -220,7 +220,7 @@
                                                 {{ profiler_dump(policy.seek('policy')) }}
                                                 {%- set attribute = policy.attribute -%}
                                                 {%- if attribute is not null and attribute is not iterable %} <code>{{ attribute }}</code>{% endif -%}
-                                                {%- if policy.reason %} <span class="text-muted policy-reason">{{ policy.reason }}</span>{% endif -%}
+                                                {%- for reason in policy.reasons %} <span class="text-muted policy-reason">{{ reason }}</span>{% endfor -%}
                                             </td>
                                         </tr>
                                     {% endfor %}
@@ -288,7 +288,7 @@
                                                                     <td class="font-normal text-small">
                                                                         {{ vote.decision|replace({'ACCESS_': ''}) }}
                                                                         {% if vote.weight != 1 %} (weight {{ vote.weight }}){% endif %}
-                                                                        {% if vote.reason %}<br>{{ vote.reason }}{% endif %}
+                                                                        {% for reason in vote.reasons %}<br>{{ reason }}{% endfor %}
                                                                     </td>
                                                                 </tr>
                                                             {% endfor %}

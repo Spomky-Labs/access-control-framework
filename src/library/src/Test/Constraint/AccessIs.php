@@ -8,6 +8,7 @@ use AccessControl\AccessDecision;
 use AccessControl\AccessOutcome;
 use AccessControl\DecisionVote;
 use PHPUnit\Framework\Constraint\Constraint;
+use function implode;
 use function sprintf;
 
 /**
@@ -49,6 +50,8 @@ final class AccessIs extends Constraint
             return sprintf('Got a "%s", which is neither an access outcome nor an access decision.', get_debug_type($other));
         }
 
-        return sprintf('Got %s.%s', $other->decision->value, $other->reason !== null ? ' Reason: ' . $other->reason : ' No reason was given.');
+        $reason = $other instanceof AccessOutcome ? implode(' ', $other->reasons) : (string) $other->reason;
+
+        return sprintf('Got %s.%s', $other->decision->value, $reason !== '' ? ' Reason: ' . $reason : ' No reason was given.');
     }
 }

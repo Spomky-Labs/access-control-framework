@@ -37,7 +37,7 @@ final class AllHandlerTest extends TestCase
         $outcome = $this->evaluate(new All([self::granting(), self::denying('The post is locked.'), self::granting()]));
 
         static::assertSame(DecisionVote::ACCESS_DENIED, $outcome->decision);
-        static::assertSame('The post is locked.', $outcome->reason);
+        static::assertSame(['The post is locked.'], $outcome->reasons);
     }
 
     /**
@@ -49,7 +49,7 @@ final class AllHandlerTest extends TestCase
         $outcome = $this->evaluate(new All([self::abstaining(), self::abstaining()]));
 
         static::assertSame(DecisionVote::ACCESS_ABSTAIN, $outcome->decision);
-        static::assertSame('No nested access policy applied.', $outcome->reason);
+        static::assertSame(['No nested access policy applied.'], $outcome->reasons);
     }
 
     public function testOneChildGrantingAmongAbstentions()

@@ -16,6 +16,9 @@ use AccessControl\Bundle\Twig\SecurityExtensionWithoutAuthorization;
 use AccessControl\DecisionVote;
 use AccessControl\Strategy\MajorityStrategy;
 use AccessControl\Tests\Bundle\Functional\AlwaysDenyingStrategy;
+use AccessControl\Tests\Fixtures\DefaultPrioritySecurityVoter;
+use AccessControl\Tests\Fixtures\FirstSecurityVoter;
+use AccessControl\Tests\Fixtures\LastSecurityVoter;
 use AccessControl\Tests\Fixtures\SecurityPostVoter;
 use AccessControl\Voter\Expression\ExpressionVoter;
 use AccessControl\Voter\RBAC\RoleHierarchy;
@@ -25,6 +28,8 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Bridge\Twig\Extension\SecurityExtension;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\Argument\IteratorArgument;
+use Symfony\Component\DependencyInjection\Argument\TaggedIteratorArgument;
+use Symfony\Component\DependencyInjection\Compiler\PriorityTaggedServiceTrait;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Exception\InvalidArgumentException;
@@ -38,6 +43,7 @@ use Symfony\Component\Security\Core\Authorization\Strategy\ConsensusStrategy;
 use Symfony\Component\Security\Core\Authorization\Strategy\PriorityStrategy;
 use Symfony\Component\Security\Core\Authorization\Strategy\UnanimousStrategy;
 use Symfony\Component\Security\Core\Role\RoleHierarchy as SecurityRoleHierarchy;
+use function array_map;
 use function dirname;
 
 final class SecurityBridgePassTest extends TestCase
@@ -712,6 +718,99 @@ final class SecurityBridgePassTest extends TestCase
     }
 
     /**
+     * A priority declared with #[AsTaggedItem] is not in the tag: Symfony reads it off the class of the tagged definition,
+     * which once wrapped is VoterAdapter. Security consults FirstSecurityVoter before LastSecurityVoter whatever the
+     * order they were declared in, and so must the component, whose manager receives its voters sorted the same way.
+     */
+    public function testAPriorityDeclaredWithAsTaggedItemIsKept()
+    {
+        $container = $this->containerWithAccessControl();
+        $container->register('app.last_voter', LastSecurityVoter::class)
+            ->setAutoconfigured(true)
+            ->addTag('security.voter');
+        $container->register('app.first_voter', FirstSecurityVoter::class)
+            ->setAutoconfigured(true)
+            ->addTag('security.voter');
+
+        new SecurityBridgePass()
+            ->process($container);
+
+        static::assertSame([[
+            'priority' => 200,
+        ]], $container->getDefinition('access_control.voter.bridge.app.first_voter')->getTag('access_control.voter'));
+        static::assertSame([[
+            'priority' => -200,
+        ]], $container->getDefinition('access_control.voter.bridge.app.last_voter')->getTag('access_control.voter'));
+        static::assertSame(['access_control.voter.bridge.app.first_voter', 'access_control.voter.bridge.app.last_voter'], $this->votersInTheOrderTheManagerGetsThem($container));
+    }
+
+    /**
+     * Security reads a static getDefaultPriority() before #[AsTaggedItem], and the wrapping loses it the same way.
+     */
+    public function testAPriorityGivenByGetDefaultPriorityIsKept()
+    {
+        $container = $this->containerWithAccessControl();
+        $container->register('app.default_priority_voter', DefaultPrioritySecurityVoter::class)->addTag('security.voter');
+
+        new SecurityBridgePass()
+            ->process($container);
+
+        static::assertSame([[
+            'priority' => 50,
+        ]], $container->getDefinition('access_control.voter.bridge.app.default_priority_voter')->getTag('access_control.voter'));
+    }
+
+    /**
+     * A priority written in the tag wins over the attribute, as it does in Security, and the other attributes of the tag
+     * are carried over untouched.
+     */
+    public function testThePriorityOfTheTagWinsOverTheAttribute()
+    {
+        $container = $this->containerWithAccessControl();
+        $container->register('app.first_voter', FirstSecurityVoter::class)
+            ->setAutoconfigured(true)
+            ->addTag('security.voter', [
+                'priority' => 5,
+                'label' => 'first',
+            ]);
+
+        new SecurityBridgePass()
+            ->process($container);
+
+        static::assertSame([[
+            'priority' => 5,
+            'label' => 'first',
+        ]], $container->getDefinition('access_control.voter.bridge.app.first_voter')->getTag('access_control.voter'));
+    }
+
+    /**
+     * Symfony reads #[AsTaggedItem] only on an autoconfigured definition that does not ignore its attributes, so a
+     * voter it would leave at the default priority is left there by the bridge too.
+     */
+    #[DataProvider('provideDefinitionsWhoseAttributesSymfonyIgnores')]
+    public function testTheAttributeIsReadOnlyWhereSymfonyReadsIt(bool $autoconfigured, bool $ignoresAttributes)
+    {
+        $container = $this->containerWithAccessControl();
+        $definition = $container->register('app.first_voter', FirstSecurityVoter::class)
+            ->setAutoconfigured($autoconfigured)
+            ->addTag('security.voter');
+        if ($ignoresAttributes) {
+            $definition->addTag('container.ignore_attributes');
+        }
+
+        new SecurityBridgePass()
+            ->process($container);
+
+        static::assertSame([[]], $container->getDefinition('access_control.voter.bridge.app.first_voter')->getTag('access_control.voter'));
+    }
+
+    public static function provideDefinitionsWhoseAttributesSymfonyIgnores(): iterable
+    {
+        yield 'not autoconfigured' => [false, false];
+        yield 'autoconfigured, attributes ignored' => [true, true];
+    }
+
+    /**
      * The core file stands alone while the bridge file only makes sense next to Security. Loading
      * them side by side is what catches a service id that does not exist.
      *
@@ -756,6 +855,28 @@ final class SecurityBridgePassTest extends TestCase
             ->decide(new AccessRequest(null, 'ROLE_ADMIN'));
 
         static::assertSame(DecisionVote::ACCESS_DENIED, $decision->decision);
+    }
+
+    /**
+     * The order Symfony gives tagged_iterator('access_control.voter'), the argument the manager receives.
+     *
+     * @return list<string>
+     */
+    private function votersInTheOrderTheManagerGetsThem(ContainerBuilder $container): array
+    {
+        $sorter = new class() {
+            use PriorityTaggedServiceTrait;
+
+            /**
+             * @return list<string>
+             */
+            public function sort(ContainerBuilder $container): array
+            {
+                return array_map(strval(...), $this->findAndSortTaggedServices(new TaggedIteratorArgument('access_control.voter'), $container));
+            }
+        };
+
+        return $sorter->sort($container);
     }
 
     private function containerWithAccessControl(): ContainerBuilder

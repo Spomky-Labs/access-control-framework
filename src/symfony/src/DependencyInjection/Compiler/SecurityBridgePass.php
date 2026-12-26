@@ -12,8 +12,10 @@ use AccessControl\Bridge\Security\StrategyAdapter;
 use AccessControl\Bridge\Security\VoterAdapter;
 use AccessControl\Bundle\Twig\SecurityExtensionWithoutAuthorization;
 use AccessControl\Http\AccessRule;
+use ReflectionClass;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\Argument\IteratorArgument;
+use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
@@ -27,6 +29,9 @@ use Symfony\Component\Security\Core\Authorization\Strategy\UnanimousStrategy;
 use function count;
 use function dirname;
 use function in_array;
+use function is_array;
+use function is_int;
+use function is_string;
 use function sprintf;
 
 /**
@@ -480,7 +485,7 @@ class SecurityBridgePass implements CompilerPassInterface
      * Every application has voters extending Security's Voter. Left alone, they would stop being
      * consulted the day the decision manager is pointed at the component, with no error and no
      * deprecation: access rules that quietly no longer apply. Each one is therefore wrapped and
-     * registered in the component's own collection, keeping the priority it was tagged with.
+     * registered in the component's own collection, keeping the priority Security gives it.
      */
     private function bridgeApplicationVoters(ContainerBuilder $container): void
     {
@@ -493,7 +498,7 @@ class SecurityBridgePass implements CompilerPassInterface
 
             $container->register('access_control.voter.bridge.' . $id, VoterAdapter::class)
                 ->setArguments([new Reference($id)])
-                ->addTag('access_control.voter', $tags[0] ?? []);
+                ->addTag('access_control.voter', self::withThePriorityOf($container, $id, is_array($tags[0] ?? null) ? $tags[0] : []));
 
             ++$bridged;
         }
@@ -506,6 +511,68 @@ class SecurityBridgePass implements CompilerPassInterface
      * two bundles can end up answering their questions with different engines, and nothing else
      * says which one you are looking at.
      */
+    /**
+     * The tag of an application voter, with the priority Security gives that voter written into it.
+     *
+     * Symfony resolves a priority the tag does not hold on the class of the tagged definition: its
+     * static getDefaultPriority() first, then its first #[AsTaggedItem] when the definition is
+     * autoconfigured and does not ignore its attributes. Once wrapped, that class is VoterAdapter,
+     * which has neither, and the order in which the application's voters are consulted would change
+     * without a word. A getDefaultPriority() that Symfony refuses is left to SecurityBundle, which
+     * reports it. The before and after constraints of #[AsTaggedItem] name voters by their own ids,
+     * which the adapters do not carry, and are not carried over.
+     *
+     * @param array<mixed> $tag
+     *
+     * @return array<mixed>
+     */
+    private static function withThePriorityOf(ContainerBuilder $container, string $id, array $tag): array
+    {
+        if (isset($tag['priority'])) {
+            return $tag;
+        }
+
+        $definition = $container->getDefinition($id);
+        $class = $container->getParameterBag()
+            ->resolveValue($definition->getClass());
+        $reflector = is_string($class) && $class !== '' ? $container->getReflectionClass($class, false) : null;
+
+        if ($reflector === null) {
+            return $tag;
+        }
+
+        $priority = self::defaultPriorityOf($reflector);
+
+        if ($priority === null && $definition->isAutoconfigured() && ! $definition->hasTag('container.ignore_attributes')) {
+            $priority = ($reflector->getAttributes(AsTaggedItem::class)[0] ?? null)?->newInstance()
+                ->priority;
+        }
+
+        return $priority === null ? $tag : [
+            'priority' => $priority,
+        ] + $tag;
+    }
+
+    /**
+     * @param ReflectionClass<object> $reflector
+     */
+    private static function defaultPriorityOf(ReflectionClass $reflector): ?int
+    {
+        if (! $reflector->hasMethod('getDefaultPriority')) {
+            return null;
+        }
+
+        $method = $reflector->getMethod('getDefaultPriority');
+
+        if (! $method->isStatic() || ! $method->isPublic()) {
+            return null;
+        }
+
+        $priority = $method->invoke(null);
+
+        return is_int($priority) ? $priority : null;
+    }
+
     private function note(ContainerBuilder $container, string $key, mixed $value): void
     {
         if (! $container->hasParameter('.access_control.integration')) {

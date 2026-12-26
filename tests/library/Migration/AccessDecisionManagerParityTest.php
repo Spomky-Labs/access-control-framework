@@ -9,6 +9,7 @@ use AccessControl\Bridge\Security\AccessDecisionManagerAdapter;
 use AccessControl\Bridge\Security\VoterAdapter;
 use AccessControl\ExpressionLanguage;
 use AccessControl\Strategy\PermitOverridesStrategy;
+use AccessControl\Tests\Fixtures\ExplainingSecurityVoter;
 use AccessControl\Tests\Fixtures\FakeToken;
 use AccessControl\Tests\Fixtures\FakeUser;
 use AccessControl\Tests\Fixtures\Post;
@@ -27,8 +28,10 @@ use Symfony\Component\Security\Core\Authorization\AccessDecisionManager;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\AuthenticatedVoter as SecurityAuthenticatedVoter;
 use Symfony\Component\Security\Core\Authorization\Voter\RoleHierarchyVoter as SecurityRoleHierarchyVoter;
+use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
 use Symfony\Component\Security\Core\Exception\InvalidArgumentException as SecurityInvalidArgumentException;
 use Symfony\Component\Security\Core\Role\RoleHierarchy as SecurityRoleHierarchy;
+use function array_map;
 use function sprintf;
 
 /**
@@ -160,6 +163,27 @@ final class AccessDecisionManagerParityTest extends TestCase
             ->decide($this->token(), ['read'], new Post('Hello'), $decision);
 
         static::assertSame([SecurityPostVoter::class], array_map(static fn ($vote) => $vote->voter, $decision->votes));
+    }
+
+    /**
+     * What a bridged voter explained reaches the decision handed over as it was written: each of
+     * its reasons on its own, and the data it gave the combining algorithm.
+     */
+    public function testTheReasonsAndTheDataOfABridgedVoterReachTheDecision()
+    {
+        $voter = new ExplainingSecurityVoter(VoterInterface::ACCESS_GRANTED, ['The author.', 'An editor.'], [
+            'score' => 3,
+        ]);
+        $manager = new AccessControlManager([new PermitOverridesStrategy()], [new VoterAdapter($voter)]);
+        $decision = new AccessDecision();
+
+        new AccessDecisionManagerAdapter($manager)
+            ->decide($this->token(), ['EDIT'], null, $decision);
+
+        static::assertSame([['The author.', 'An editor.']], array_map(static fn ($vote) => $vote->reasons, $decision->votes));
+        static::assertSame([[
+            'score' => 3,
+        ]], array_map(static fn ($vote) => $vote->extraData, $decision->votes));
     }
 
     /**

@@ -6,10 +6,12 @@ namespace AccessControl\Tests\Migration;
 
 use AccessControl\AccessControlManager;
 use AccessControl\Bridge\Security\AuthorizationCheckerAdapter;
+use AccessControl\Bridge\Security\VoterAdapter;
 use AccessControl\ExpressionLanguage;
 use AccessControl\Requester\StaticRequesterProvider;
 use AccessControl\Requester\TokenStorageRequesterProvider;
 use AccessControl\Strategy\PermitOverridesStrategy;
+use AccessControl\Tests\Fixtures\ExplainingSecurityVoter;
 use AccessControl\Tests\Fixtures\FakeToken;
 use AccessControl\Tests\Fixtures\FakeTokenStorage;
 use AccessControl\Tests\Fixtures\FakeUser;
@@ -36,11 +38,13 @@ use Symfony\Component\Security\Core\Authorization\UserAuthorizationCheckerInterf
 use Symfony\Component\Security\Core\Authorization\Voter\AuthenticatedVoter as SecurityAuthenticatedVoter;
 use Symfony\Component\Security\Core\Authorization\Voter\ExpressionVoter as SecurityExpressionVoter;
 use Symfony\Component\Security\Core\Authorization\Voter\RoleHierarchyVoter as SecurityRoleHierarchyVoter;
+use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
 use Symfony\Component\Security\Core\Exception\InvalidArgumentException;
 use Symfony\Component\Security\Core\Role\RoleHierarchy as SecurityRoleHierarchy;
 use Symfony\Component\Security\Core\Role\RoleHierarchyInterface as SecurityRoleHierarchyInterface;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 use Traversable;
+use function array_map;
 use function sprintf;
 
 /**
@@ -227,6 +231,28 @@ final class AuthorizationCheckerParityTest extends TestCase
         $manager = new AccessControlManager([new PermitOverridesStrategy()], $voters);
 
         return new AuthorizationCheckerAdapter($manager, new TokenStorageRequesterProvider($tokenStorage ?? $this->tokenStorage()));
+    }
+
+    /**
+     * What a bridged voter explained reaches the decision handed over as it was written: each of
+     * its reasons on its own, and the data it gave the combining algorithm.
+     */
+    public function testTheReasonsAndTheDataOfABridgedVoterReachTheDecision()
+    {
+        $voter = new ExplainingSecurityVoter(VoterInterface::ACCESS_DENIED, ['Not the author.', 'Not an editor.'], [
+            'score' => 3,
+        ]);
+        $manager = new AccessControlManager([new PermitOverridesStrategy()], [new VoterAdapter($voter)]);
+        $decision = new AccessDecision();
+
+        new AuthorizationCheckerAdapter($manager, new StaticRequesterProvider(new FakeToken(new FakeUser())))
+            ->isGranted('EDIT', null, $decision);
+
+        static::assertSame([['Not the author.', 'Not an editor.']], array_map(static fn ($vote) => $vote->reasons, $decision->votes));
+        static::assertSame([[
+            'score' => 3,
+        ]], array_map(static fn ($vote) => $vote->extraData, $decision->votes));
+        static::assertSame('Access Denied. Not the author. Not an editor.', $decision->getMessage());
     }
 
     /**

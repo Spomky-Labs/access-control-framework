@@ -11,7 +11,9 @@ use AccessControl\Event\AccessQueryEvent;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\AccessDecision;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
+use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use function count;
 use function is_bool;
 
 /**
@@ -23,8 +25,8 @@ use function is_bool;
  * service at the component moves all of them at once, and an application changes not a line of its
  * security.yaml.
  *
- * The attributes of a call are combined by letting any grant win, which is what Security does
- * inside each of its voters: a rule naming several roles is satisfied by any one of them.
+ * Several attributes in one call are combined as Security combines them, by the decider the bundle
+ * hands over. Without one, any grant wins.
  */
 final readonly class AccessDecisionManagerAdapter implements AccessDecisionManagerInterface
 {
@@ -45,6 +47,7 @@ final readonly class AccessDecisionManagerAdapter implements AccessDecisionManag
          * "deny_overrides", so a template does not start reading a translation of itself.
          */
         private ?string $strategyName = null,
+        private ?AttributeListDecider $attributeListDecider = null,
     ) {
     }
 
@@ -59,17 +62,9 @@ final readonly class AccessDecisionManagerAdapter implements AccessDecisionManag
             $accessDecision = null;
         }
 
-        $granted = false;
-        $votes = [];
-
-        foreach ($attributes as $attribute) {
-            $decision = $this->accessControlManager->decide(new AccessRequest($token, $attribute, $object), $this->strategy);
-            $votes = [...$votes, ...SecurityVotes::of($decision->votes)];
-
-            if ($decision->decision === DecisionVote::ACCESS_GRANTED) {
-                $granted = true;
-            }
-        }
+        [$granted, $votes] = $this->attributeListDecider !== null && count($attributes) !== 1
+            ? $this->askTogether($this->attributeListDecider, $token, $attributes, $object)
+            : $this->askOneByOne($token, $attributes, $object);
 
         if ($accessDecision !== null) {
             $accessDecision->isGranted = $granted;
@@ -80,5 +75,36 @@ final readonly class AccessDecisionManagerAdapter implements AccessDecisionManag
         $this->dispatcher?->dispatch(new AccessQueryEvent($granted ? DecisionVote::ACCESS_GRANTED : DecisionVote::ACCESS_DENIED, self::ORIGIN));
 
         return $granted;
+    }
+
+    /**
+     * @param array<mixed> $attributes
+     *
+     * @return array{bool, list<Vote>}
+     */
+    private function askTogether(AttributeListDecider $decider, TokenInterface $token, array $attributes, mixed $object): array
+    {
+        $decision = $decider->decide($token, $attributes, $object, strategy: $this->strategy);
+
+        return [$decision->isGranted(), SecurityVotes::of($decision->votes)];
+    }
+
+    /**
+     * @param array<mixed> $attributes
+     *
+     * @return array{bool, list<Vote>}
+     */
+    private function askOneByOne(TokenInterface $token, array $attributes, mixed $object): array
+    {
+        $granted = false;
+        $votes = [];
+
+        foreach ($attributes as $attribute) {
+            $decision = $this->accessControlManager->decide(new AccessRequest($token, $attribute, $object), $this->strategy);
+            $votes = [...$votes, ...SecurityVotes::of($decision->votes)];
+            $granted = $granted || $decision->isGranted();
+        }
+
+        return [$granted, $votes];
     }
 }

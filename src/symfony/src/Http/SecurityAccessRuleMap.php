@@ -7,7 +7,7 @@ namespace AccessControl\Bundle\Http;
 use AccessControl\Attribute\AccessPolicy;
 use AccessControl\Attribute\AccessPolicyInterface;
 use AccessControl\Attribute\Argument;
-use AccessControl\Attribute\AtLeastOneOf;
+use AccessControl\Bridge\Security\AttributeList;
 use AccessControl\Http\AccessRule;
 use AccessControl\Http\AccessRuleMapInterface;
 use Symfony\Component\HttpFoundation\ChainRequestMatcher;
@@ -22,10 +22,9 @@ use function count;
  * too: a rule another bundle adds while the container is built, or a map of the application's own
  * around the one of Security.
  *
- * Only the attributes are translated, into the very shape the component's own key produces: one
- * AccessPolicy per attribute, the request as its subject, and AtLeastOneOf above them, which is what
- * "roles: [A, B]" has always meant on either key. The matching is already done, so the rule matches
- * whatever it is asked about.
+ * Only the attributes are translated: an AccessPolicy when there is one, an AttributeList when there
+ * are several, the request being the subject of either. The matching is already done, so the rule
+ * matches whatever it is asked about.
  *
  * @internal
  */
@@ -54,16 +53,13 @@ final readonly class SecurityAccessRuleMap implements AccessRuleMapInterface
      */
     private static function policyOf(array $attributes): ?AccessPolicyInterface
     {
-        $accessPolicies = [];
+        $attributes = array_values($attributes);
+        $subject = new Argument('request');
 
-        foreach ($attributes as $attribute) {
-            $accessPolicies[] = new AccessPolicy($attribute, new Argument('request'));
-        }
-
-        return match (count($accessPolicies)) {
+        return match (count($attributes)) {
             0 => null,
-            1 => $accessPolicies[0],
-            default => new AtLeastOneOf($accessPolicies),
+            1 => new AccessPolicy($attributes[0], $subject),
+            default => new AttributeList($attributes, $subject),
         };
     }
 }

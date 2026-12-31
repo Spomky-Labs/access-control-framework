@@ -135,6 +135,10 @@ final readonly class ConsoleAccessPolicyListener implements EventSubscriberInter
     }
 
     /**
+     * The code of a command may belong to another object than the command, and PHP answers two classes
+     * for it: the one of the object, and the one that declares the method. They differ when the
+     * method is inherited, and either may carry a policy, so both are read.
+     *
      * @return iterable<AccessPolicyInterface>
      */
     private function getAccessPolicies(Command $command): iterable
@@ -148,6 +152,10 @@ final readonly class ConsoleAccessPolicyListener implements EventSubscriberInter
 
         if (null !== $code = $command->getCode()) {
             $functions[] = $function = new ReflectionFunction($code(...));
+
+            if (null !== $object = $function->getClosureThis()) {
+                $classes[$object::class] ??= new ReflectionClass($object);
+            }
 
             if (null !== $scope = $function->getClosureScopeClass()) {
                 $classes[$scope->name] ??= $scope;

@@ -16,7 +16,7 @@ if (! class_exists(BaseExpressionLanguage::class)) {
 // Help opcache.preload discover always-needed symbols
 class_exists(ExpressionLanguageProvider::class);
 
-class ExpressionLanguage extends BaseExpressionLanguage
+final class ExpressionLanguage extends BaseExpressionLanguage
 {
     /**
      * The default provider is prepended so that an application can override any of its functions

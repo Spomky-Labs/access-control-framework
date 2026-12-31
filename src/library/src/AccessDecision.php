@@ -6,7 +6,7 @@ namespace AccessControl;
 
 use function is_array;
 
-readonly class AccessDecision
+final readonly class AccessDecision
 {
     /**
      * @var list<CastVote>

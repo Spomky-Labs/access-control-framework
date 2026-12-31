@@ -22,7 +22,7 @@ namespace AccessControl;
  * rename would move the translation to that very seam instead of removing it. And requester says
  * more plainly than subject ever could who is doing the asking.
  */
-readonly class AccessRequest
+final readonly class AccessRequest
 {
     public function __construct(
         public mixed $requester,

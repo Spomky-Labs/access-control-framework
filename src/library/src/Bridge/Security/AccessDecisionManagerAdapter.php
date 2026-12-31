@@ -27,6 +27,8 @@ use function is_bool;
  *
  * Several attributes in one call are combined as Security combines them, by the decider the bundle
  * hands over. Without one, any grant wins.
+ *
+ * @internal
  */
 final readonly class AccessDecisionManagerAdapter implements AccessDecisionManagerInterface
 {

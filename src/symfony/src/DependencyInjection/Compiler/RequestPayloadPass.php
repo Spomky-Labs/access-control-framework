@@ -27,6 +27,8 @@ use function class_exists;
  * is built, and a controller that maps nothing has to keep working there.
  *
  * A compiler pass rather than the extension, as the resolver belongs to another bundle.
+ *
+ * @internal
  */
 final class RequestPayloadPass implements CompilerPassInterface
 {

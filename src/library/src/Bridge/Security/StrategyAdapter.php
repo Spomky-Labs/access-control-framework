@@ -28,6 +28,8 @@ use function sprintf;
  * carrying the reasons and the data the voters gave, so that an algorithm reading
  * $accessDecision->votes, which is what Vote::$extraData was written for, does not read nothing
  * once the bundle is installed. The verdict is written back on it, as that manager does.
+ *
+ * @internal
  */
 final readonly class StrategyAdapter implements StrategyInterface
 {

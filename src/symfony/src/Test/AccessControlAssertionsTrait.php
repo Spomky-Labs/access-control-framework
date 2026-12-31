@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace AccessControl\Bundle\Test;
 
 use AccessControl\DecisionVote;
-use AccessControl\Event\AccessDecisionEvents;
+use AccessControl\Event\AccessEventLog;
 use AccessControl\Test\Constraint as AccessControlConstraint;
 use AccessControl\VoterInterface;
 use PHPUnit\Framework\Constraint\LogicalNot;
@@ -48,7 +48,7 @@ trait AccessControlAssertionsTrait
         self::assertCount($count, self::getAccessDecisionEvents()->getDecisions(), $message);
     }
 
-    public static function getAccessDecisionEvents(): AccessDecisionEvents
+    public static function getAccessDecisionEvents(): AccessEventLog
     {
         $container = static::getContainer();
 

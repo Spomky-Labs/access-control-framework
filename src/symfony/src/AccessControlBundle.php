@@ -15,7 +15,7 @@ use Symfony\Component\Workflow\Event\GuardEvent;
 /**
  * Registering this bundle is the opt-in: from there on the AccessControl component decides.
  */
-class AccessControlBundle extends Bundle
+final class AccessControlBundle extends Bundle
 {
     /**
      * Both passes are placed by priority rather than by registration order, which config/bundles.php

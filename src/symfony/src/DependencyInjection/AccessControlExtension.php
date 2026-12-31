@@ -41,7 +41,10 @@ use const FILTER_FLAG_IPV6;
 use const FILTER_VALIDATE_IP;
 use const PREG_SPLIT_NO_EMPTY;
 
-class AccessControlExtension extends Extension
+/**
+ * @internal
+ */
+final class AccessControlExtension extends Extension
 {
     /**
      * The collector is registered whether a profiler is configured or not: without one, nothing

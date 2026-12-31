@@ -22,17 +22,17 @@ trait AccessControlAssertionsTrait
 {
     public static function assertAccessWasDeniedOn(mixed $attribute, string $message = ''): void
     {
-        self::assertThat(self::getAccessDecisionEvents(), new AccessControlConstraint\AccessWasDeniedOn($attribute), $message);
+        self::assertThat(self::getAccessEventLog(), new AccessControlConstraint\AccessWasDeniedOn($attribute), $message);
     }
 
     public static function assertAccessWasGrantedOn(mixed $attribute, string $message = ''): void
     {
-        self::assertThat(self::getAccessDecisionEvents(), new AccessControlConstraint\AccessWasDeniedOn($attribute, DecisionVote::ACCESS_GRANTED), $message);
+        self::assertThat(self::getAccessEventLog(), new AccessControlConstraint\AccessWasDeniedOn($attribute, DecisionVote::ACCESS_GRANTED), $message);
     }
 
     public static function assertAccessWasNotDeniedOn(mixed $attribute, string $message = ''): void
     {
-        self::assertThat(self::getAccessDecisionEvents(), new LogicalNot(new AccessControlConstraint\AccessWasDeniedOn($attribute)), $message);
+        self::assertThat(self::getAccessEventLog(), new LogicalNot(new AccessControlConstraint\AccessWasDeniedOn($attribute)), $message);
     }
 
     /**
@@ -40,15 +40,15 @@ trait AccessControlAssertionsTrait
      */
     public static function assertAccessWasDeniedBy(string $voter, string $message = ''): void
     {
-        self::assertThat(self::getAccessDecisionEvents(), new AccessControlConstraint\AccessWasDeniedBy($voter), $message);
+        self::assertThat(self::getAccessEventLog(), new AccessControlConstraint\AccessWasDeniedBy($voter), $message);
     }
 
     public static function assertAccessDecisionCount(int $count, string $message = ''): void
     {
-        self::assertCount($count, self::getAccessDecisionEvents()->getDecisions(), $message);
+        self::assertCount($count, self::getAccessEventLog()->getDecisions(), $message);
     }
 
-    public static function getAccessDecisionEvents(): AccessEventLog
+    public static function getAccessEventLog(): AccessEventLog
     {
         $container = static::getContainer();
 

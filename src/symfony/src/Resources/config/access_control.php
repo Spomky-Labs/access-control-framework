@@ -94,16 +94,25 @@ return static function (ContainerConfigurator $container) {
         // Registered without a trust resolver, which is what makes PUBLIC_ACCESS understood in an
         // application that has no Security. SecurityBridgePass fills the resolver in when there is
         // one, and the other authentication states become decidable from there on.
+        //
+        // The priorities of the voters are those Security gives its own: under first_applicable the
+        // order is the answer, and a voter of the application comes around the same two marks.
         ->set('access_control.voter.authenticated', AuthenticatedVoter::class)
             ->args([null])
-            ->tag('access_control.voter')
+            ->tag('access_control.voter', [
+                'priority' => 250,
+            ])
 
         ->set('access_control.voter.role', RoleVoter::class)
             ->args([service('access_control.role_hierarchy'), param('access_control.role_prefix')])
-            ->tag('access_control.voter')
+            ->tag('access_control.voter', [
+                'priority' => 245,
+            ])
         ->set('access_control.voter.closure', ClosureVoter::class)
             ->args([service('access_control.manager')])
-            ->tag('access_control.voter')
+            ->tag('access_control.voter', [
+                'priority' => 245,
+            ])
 
         // Always registered, as Mailer does for its message logger: an integration test needs it,
         // and it is what the profiler collector will read. Reset between requests.

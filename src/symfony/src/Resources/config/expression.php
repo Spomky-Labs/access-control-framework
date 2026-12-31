@@ -26,7 +26,9 @@ return static function (ContainerConfigurator $container) {
                 null,
                 service('access_control.role_hierarchy'),
             ])
-            ->tag('access_control.voter')
+            ->tag('access_control.voter', [
+                'priority' => 245,
+            ])
 
         // The condition of a When composite reads the context the entry point handed over, so the
         // very same composite reads an HTTP method on the web and a console option elsewhere.

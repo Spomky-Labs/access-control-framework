@@ -15,6 +15,7 @@ use AccessControl\RequesterBoundChecker;
 use AccessControl\Twig\AccessControlExtension as AccessControlTwigExtension;
 use ArrayObject;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
@@ -428,6 +429,80 @@ final class AccessControlExtensionTest extends TestCase
         $this->load([
             'rules' => [[]],
         ]);
+    }
+
+    /**
+     * Everybody holds PUBLIC_ACCESS and one grant opens a rule, so whatever stands next to it would
+     * never be read. Security reads the same rule the other way: it leaves PUBLIC_ACCESS aside and
+     * requires the rest, which is what a rule moved across would lose.
+     *
+     * @param array<string, mixed> $rule
+     */
+    #[DataProvider('provideRulesThatHoldMoreThanPublicAccess')]
+    public function testPublicAccessNextToAnotherRequirementIsRejected(array $rule)
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessageIsOrContains('"PUBLIC_ACCESS" opens a rule of "access_control.rules" to everybody');
+
+        $this->load([
+            'rules' => [[
+                'path' => '^/preview',
+            ] + $rule],
+        ]);
+    }
+
+    /**
+     * @return iterable<string, array{0: array<string, mixed>}>
+     */
+    public static function provideRulesThatHoldMoreThanPublicAccess(): iterable
+    {
+        yield 'a role after it' => [[
+            'roles' => ['PUBLIC_ACCESS', 'ROLE_ADMIN'],
+        ]];
+        yield 'a role before it' => [[
+            'roles' => ['ROLE_ADMIN', 'PUBLIC_ACCESS'],
+        ]];
+        yield 'a list written as a string' => [[
+            'roles' => 'PUBLIC_ACCESS, ROLE_ADMIN',
+        ]];
+        yield 'a condition' => [[
+            'roles' => 'PUBLIC_ACCESS',
+            'allow_if' => 'request.isSecure()',
+        ]];
+    }
+
+    /**
+     * @param array<string, mixed> $rule
+     */
+    #[DataProvider('provideRulesThatOnlyHoldPublicAccess')]
+    public function testPublicAccessOnItsOwnOpensTheRule(array $rule)
+    {
+        $container = $this->load([
+            'rules' => [[
+                'path' => '^/preview',
+            ] + $rule],
+        ]);
+
+        $policy = $container->getDefinition('access_control.rule_map')
+            ->getArgument(0)[0]
+            ->getArgument(1);
+
+        static::assertSame(AccessPolicy::class, $policy->getClass());
+        static::assertSame('PUBLIC_ACCESS', $policy->getArgument(0));
+    }
+
+    /**
+     * @return iterable<string, array{0: array<string, mixed>}>
+     */
+    public static function provideRulesThatOnlyHoldPublicAccess(): iterable
+    {
+        yield 'alone' => [[
+            'roles' => ['PUBLIC_ACCESS'],
+        ]];
+        yield 'with a channel, which is not asked of the requester' => [[
+            'roles' => 'PUBLIC_ACCESS',
+            'requires_channel' => 'https',
+        ]];
     }
 
     public function testAnIpThatIsNotOneIsRejected()

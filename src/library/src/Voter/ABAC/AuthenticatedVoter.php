@@ -14,6 +14,7 @@ use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Exception\InvalidArgumentException;
 use function in_array;
 use function is_string;
+use function method_exists;
 
 final readonly class AuthenticatedVoter implements VoterInterface
 {
@@ -70,6 +71,10 @@ final readonly class AuthenticatedVoter implements VoterInterface
             return AccessOutcome::deny('No authentication trust resolver is available.');
         }
 
+        if (self::isRecent($attribute, $this->authenticationTrustResolver, $accessRequest->requester)) {
+            return AccessOutcome::grant('Access granted by recently authenticated user.');
+        }
+
         if ($attribute === AuthenticationState::IS_AUTHENTICATED_FULLY
             && $this->authenticationTrustResolver->isFullFledged($accessRequest->requester)) {
             return AccessOutcome::grant('Access granted by fully authenticated user.');
@@ -100,5 +105,24 @@ final readonly class AuthenticatedVoter implements VoterInterface
     public function supportsSubject(mixed $subject): bool
     {
         return true;
+    }
+
+    /**
+     * Symfony 8.2 added the two methods to its trust resolver, and its interface only declares them
+     * from 9.0 on, so one that has neither cannot tell and the state is refused. A remembered user
+     * never is recently authenticated, whatever the trust resolver of an application answers: the
+     * cookie does not prove that somebody still holds the credentials.
+     */
+    private static function isRecent(AuthenticationState $state, AuthenticationTrustResolverInterface $authenticationTrustResolver, TokenInterface $token): bool
+    {
+        if (! $authenticationTrustResolver->isFullFledged($token)) {
+            return false;
+        }
+
+        return match ($state) {
+            AuthenticationState::IS_AUTHENTICATED_RECENTLY => method_exists($authenticationTrustResolver, 'isAuthenticatedRecently') && $authenticationTrustResolver->isAuthenticatedRecently($token) === true,
+            AuthenticationState::IS_AUTHENTICATED_VERY_RECENTLY => method_exists($authenticationTrustResolver, 'isAuthenticatedVeryRecently') && $authenticationTrustResolver->isAuthenticatedVeryRecently($token) === true,
+            default => false,
+        };
     }
 }

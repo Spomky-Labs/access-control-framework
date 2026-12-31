@@ -127,6 +127,48 @@ final class SecurityParityTest extends TestCase
     }
 
     /**
+     * Security: $security->isGranted('IS_AUTHENTICATED_RECENTLY');, since Symfony 8.2.
+     *
+     * The two states and the two functions an expression has for them, for somebody who proved who
+     * they are at the given age, in seconds, or who never did.
+     */
+    #[DataProvider('provideAuthentications')]
+    public function testCheckingARecentAuthentication(?int $age, bool $recently, bool $veryRecently): void
+    {
+        if (! $this->token instanceof AbstractToken || ! method_exists($this->token, 'setAuthenticationProofs')) {
+            static::markTestSkipped('The installed Security does not know a recent authentication.');
+        }
+
+        if ($age !== null) {
+            $this->token->setAuthenticationProofs([
+                'password' => time() - $age,
+            ]);
+        }
+
+        foreach ([
+            'IS_AUTHENTICATED_RECENTLY' => $recently,
+            'IS_AUTHENTICATED_VERY_RECENTLY' => $veryRecently,
+        ] as $state => $expected) {
+            $this->assertGrantedAlike($state);
+            static::assertSame($expected, $this->accessControl()->decide(new AccessRequest($this->token, $state))->isGranted());
+        }
+
+        $this->assertGrantedAlike(new Expression('is_recently_authenticated()'));
+        $this->assertGrantedAlike(new Expression('is_very_recently_authenticated()'));
+    }
+
+    /**
+     * @return iterable<string, array{0: ?int, 1: bool, 2: bool}>
+     */
+    public static function provideAuthentications(): iterable
+    {
+        yield 'a moment ago' => [10, true, true];
+        yield 'an hour ago' => [3600, true, false];
+        yield 'yesterday' => [86400, false, false];
+        yield 'nothing says when' => [null, false, false];
+    }
+
+    /**
      * Security: $security->isGranted('PUBLIC_ACCESS');.
      */
     public function testCheckingPublicAccess(): void

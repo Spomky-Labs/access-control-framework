@@ -6,6 +6,8 @@ namespace AccessControl\Voter\ABAC;
 
 enum AuthenticationState: string
 {
+    case IS_AUTHENTICATED_VERY_RECENTLY = 'IS_AUTHENTICATED_VERY_RECENTLY';
+    case IS_AUTHENTICATED_RECENTLY = 'IS_AUTHENTICATED_RECENTLY';
     case IS_AUTHENTICATED_FULLY = 'IS_AUTHENTICATED_FULLY';
     case IS_AUTHENTICATED_REMEMBERED = 'IS_AUTHENTICATED_REMEMBERED';
     case IS_AUTHENTICATED = 'IS_AUTHENTICATED';
@@ -24,6 +26,8 @@ enum AuthenticationState: string
     public static function fromValue(string $state): ?AuthenticationState
     {
         return match ($state) {
+            'IS_AUTHENTICATED_VERY_RECENTLY' => self::IS_AUTHENTICATED_VERY_RECENTLY,
+            'IS_AUTHENTICATED_RECENTLY' => self::IS_AUTHENTICATED_RECENTLY,
             'IS_AUTHENTICATED_FULLY' => self::IS_AUTHENTICATED_FULLY,
             'IS_AUTHENTICATED_REMEMBERED' => self::IS_AUTHENTICATED_REMEMBERED,
             'IS_AUTHENTICATED' => self::IS_AUTHENTICATED,

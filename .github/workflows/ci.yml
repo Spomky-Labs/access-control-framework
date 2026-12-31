@@ -189,7 +189,6 @@ jobs:
     name: "🧪 Tests (PHP ${{ matrix.php-version }}${{ matrix.lowest-deps && ' - Lowest Deps' || '' }})"
     needs: [prepare_dependencies]
     runs-on: ubuntu-latest
-    continue-on-error: ${{ matrix.experimental || false }}
     strategy:
       fail-fast: false
       matrix:
@@ -198,7 +197,6 @@ jobs:
             lowest-deps: true
           - php-version: '8.4'
           - php-version: '8.5'
-            experimental: true
     container:
       image: ghcr.io/spomky-labs/phpqa:${{ matrix.php-version }}
     env:

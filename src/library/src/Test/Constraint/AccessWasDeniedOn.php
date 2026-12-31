@@ -6,7 +6,7 @@ namespace AccessControl\Test\Constraint;
 
 use AccessControl\DecisionVote;
 use AccessControl\Event\AccessDecisionEvent;
-use AccessControl\Event\AccessDecisionEvents;
+use AccessControl\Event\AccessEventLog;
 use PHPUnit\Framework\Constraint\Constraint;
 use Stringable;
 use function is_scalar;
@@ -17,6 +17,8 @@ use function sprintf;
  *
  * The counterpart of a functional test asserting a 403: the status code says the door was closed,
  * this says which door and why.
+ *
+ * @internal
  */
 final class AccessWasDeniedOn extends Constraint
 {
@@ -33,7 +35,7 @@ final class AccessWasDeniedOn extends Constraint
 
     protected function matches($other): bool
     {
-        if (! $other instanceof AccessDecisionEvents) {
+        if (! $other instanceof AccessEventLog) {
             return false;
         }
         return array_any($other->getDecisionsOn($this->attribute), fn ($event) => $this->expected === $event->accessDecision->decision);
@@ -46,7 +48,7 @@ final class AccessWasDeniedOn extends Constraint
 
     protected function additionalFailureDescription($other): string
     {
-        if (! $other instanceof AccessDecisionEvents) {
+        if (! $other instanceof AccessEventLog) {
             return sprintf('Got a "%s" instead of a log of access decisions.', get_debug_type($other));
         }
 

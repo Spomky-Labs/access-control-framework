@@ -17,6 +17,8 @@ use function sprintf;
  * One constraint carries the three verdicts rather than three classes carrying identical code, in
  * the manner of ResponseStatusCodeSame. Being a constraint rather than a bare comparison is what
  * puts the reason in the failure message, and it composes with LogicalNot and the others.
+ *
+ * @internal
  */
 final class AccessIs extends Constraint
 {

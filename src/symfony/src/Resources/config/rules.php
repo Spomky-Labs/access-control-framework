@@ -24,8 +24,8 @@ return static function (ContainerConfigurator $container) {
             ])
             ->tag('kernel.event_subscriber')
 
-        // Removed by SecurityBridgePass when a firewall is present: security.channel_listener then
-        // enforces the very same channels off security.access_map, and two redirections would fight.
+        // Enforces the channel whichever key declares it, SecurityBridgePass taking the listener of
+        // Security out of the firewalls. Removed by the extension when no rule requires a channel.
         ->set('access_control.listener.channel', ChannelListener::class)
             ->args([
                 service('access_control.rule_map'),

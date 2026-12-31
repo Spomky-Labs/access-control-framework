@@ -51,8 +51,10 @@ use function sprintf;
  * design so that the component works without Security at all. This is where it is filled in.
  *
  * A compiler pass rather than the extension, as the definitions belong to another bundle.
+ *
+ * @internal
  */
-class SecurityBridgePass implements CompilerPassInterface
+final class SecurityBridgePass implements CompilerPassInterface
 {
     /**
      * The voters Security ships, with their class and the native one the component replaces them with.

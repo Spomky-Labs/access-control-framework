@@ -14,7 +14,7 @@ final class VoteEvent extends Event
     public function __construct(
         public readonly VoterInterface $voter,
         public readonly AccessRequest $accessRequest,
-        public readonly AccessOutcome $voterOutcome,
+        public readonly AccessOutcome $outcome,
     ) {
     }
 }

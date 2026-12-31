@@ -171,7 +171,7 @@ final class SecurityParityTest extends WebTestCase
 
         $client->request('GET', '/allow-if', [], [], $this->credentials('bob'));
         static::assertSame(403, $client->getResponse()->getStatusCode());
-        static::assertNotEmpty(self::getAccessDecisionEvents()->getDecisions());
+        static::assertNotEmpty(self::getAccessEventLog()->getDecisions());
     }
 
     private function statusOf(bool $switched, string $path, string $user, string $method = 'GET', array $server = []): int

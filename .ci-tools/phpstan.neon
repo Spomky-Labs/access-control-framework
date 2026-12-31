@@ -9,6 +9,13 @@ parameters:
 		non_ignorable: false
 	checkUninitializedProperties: true
 	treatPhpDocTypesAsCertain: false
+	ignoreErrors:
+		# The service files register the internal classes of the package from the namespace Symfony gives those files.
+		-
+			message: '#^Access to constant on internal class AccessControl\\#'
+			identifier: classConstant.internalClass
+			paths:
+				- %currentWorkingDirectory%/src/symfony/src/Resources/config/*
 
 includes:
 	- %currentWorkingDirectory%/.ci-tools/phpstan-baseline.neon

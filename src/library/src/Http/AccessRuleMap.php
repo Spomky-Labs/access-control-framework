@@ -9,7 +9,7 @@ use Symfony\Component\HttpFoundation\Request;
 /**
  * Access rules in declaration order, the first match winning.
  */
-class AccessRuleMap implements AccessRuleMapInterface
+final class AccessRuleMap implements AccessRuleMapInterface
 {
     /**
      * @var list<AccessRule>

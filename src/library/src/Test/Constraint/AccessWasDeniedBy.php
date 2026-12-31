@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace AccessControl\Test\Constraint;
 
 use AccessControl\DecisionVote;
-use AccessControl\Event\AccessDecisionEvents;
+use AccessControl\Event\AccessEventLog;
 use AccessControl\Event\VoteEvent;
 use AccessControl\VoterInterface;
 use PHPUnit\Framework\Constraint\Constraint;
@@ -18,6 +18,8 @@ use function sprintf;
  * Asserting that access was refused is rarely enough: a test that only checks the verdict passes
  * just as well when the wrong voter refuses for the wrong reason. The vote carries its voter, which
  * is why this is answered from the log rather than from the decision.
+ *
+ * @internal
  */
 final class AccessWasDeniedBy extends Constraint
 {
@@ -37,7 +39,7 @@ final class AccessWasDeniedBy extends Constraint
 
     protected function matches($other): bool
     {
-        return $other instanceof AccessDecisionEvents && $other->getVotesBy($this->voter, $this->expected) !== [];
+        return $other instanceof AccessEventLog && $other->getVotesBy($this->voter, $this->expected) !== [];
     }
 
     protected function failureDescription($other): string
@@ -47,7 +49,7 @@ final class AccessWasDeniedBy extends Constraint
 
     protected function additionalFailureDescription($other): string
     {
-        if (! $other instanceof AccessDecisionEvents) {
+        if (! $other instanceof AccessEventLog) {
             return sprintf('Got a "%s" instead of a log of access decisions.', get_debug_type($other));
         }
 
@@ -59,8 +61,8 @@ final class AccessWasDeniedBy extends Constraint
             static fn (VoteEvent $event): string => sprintf(
                 '  %s cast %s%s',
                 $event->voter::class,
-                $event->voterOutcome->decision->value,
-                $event->voterOutcome->reasons !== [] ? ': ' . implode(' ', $event->voterOutcome->reasons) : '',
+                $event->outcome->decision->value,
+                $event->outcome->reasons !== [] ? ': ' . implode(' ', $event->outcome->reasons) : '',
             ),
             $other->getVotes(),
         );

@@ -10,8 +10,10 @@ use Symfony\Component\Config\Definition\ConfigurationInterface;
 
 /**
  * There is no enabled flag: registering the bundle is what turns the component on.
+ *
+ * @internal
  */
-class Configuration implements ConfigurationInterface
+final class Configuration implements ConfigurationInterface
 {
     public function getConfigTreeBuilder(): TreeBuilder
     {

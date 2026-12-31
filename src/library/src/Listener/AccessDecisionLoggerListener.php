@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace AccessControl\Listener;
 
 use AccessControl\Event\AccessDecisionEvent;
-use AccessControl\Event\AccessDecisionEvents;
+use AccessControl\Event\AccessEventLog;
 use AccessControl\Event\AccessPolicyEvent;
 use AccessControl\Event\AccessQueryEvent;
 use AccessControl\Event\VoteEvent;
@@ -18,10 +18,12 @@ use const DEBUG_BACKTRACE_IGNORE_ARGS;
  *
  * The response carries no diagnostic on purpose, and this is what fills that gap where it is safe
  * to: in the test, not in the answer sent to the requester.
+ *
+ * @internal
  */
 final class AccessDecisionLoggerListener implements EventSubscriberInterface, ResetInterface
 {
-    private AccessDecisionEvents $events;
+    private AccessEventLog $events;
 
     /**
      * @param bool $traceCallers Whether to walk the stack for the call site of every decision, which
@@ -31,12 +33,12 @@ final class AccessDecisionLoggerListener implements EventSubscriberInterface, Re
     public function __construct(
         private readonly bool $traceCallers = false,
     ) {
-        $this->events = new AccessDecisionEvents();
+        $this->events = new AccessEventLog();
     }
 
     public function reset(): void
     {
-        $this->events = new AccessDecisionEvents();
+        $this->events = new AccessEventLog();
     }
 
     public function onAccessDecision(AccessDecisionEvent $event): void
@@ -59,7 +61,7 @@ final class AccessDecisionLoggerListener implements EventSubscriberInterface, Re
         $this->events->add($event);
     }
 
-    public function getEvents(): AccessDecisionEvents
+    public function getEvents(): AccessEventLog
     {
         return $this->events;
     }

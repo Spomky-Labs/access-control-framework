@@ -19,7 +19,7 @@ use AccessControl\VoterInterface;
  * The policies are kept for a different reason again: a composite is what makes a verdict, and the
  * decisions under it never say which operator combined them.
  */
-final class AccessDecisionEvents
+final class AccessEventLog
 {
     /**
      * @var list<AccessDecisionEvent|VoteEvent|AccessQueryEvent|AccessPolicyEvent>
@@ -117,7 +117,7 @@ final class AccessDecisionEvents
         return array_values(array_filter(
             $this->getVotes(),
             static fn (VoteEvent $event): bool => $event->voter instanceof $voter
-                && ($decision === null || $decision === $event->voterOutcome->decision),
+                && ($decision === null || $decision === $event->outcome->decision),
         ));
     }
 

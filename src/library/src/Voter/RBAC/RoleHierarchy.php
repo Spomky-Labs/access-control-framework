@@ -11,12 +11,12 @@ namespace AccessControl\Voter\RBAC;
  * keeps the very same reachable roles. The duplication is deliberate and temporary: the component
  * cannot depend on a service of SecurityBundle for a notion that is leaving Security.
  */
-class RoleHierarchy implements RoleHierarchyInterface
+final class RoleHierarchy implements RoleHierarchyInterface
 {
     /**
      * @var array<string, array<string, string>>
      */
-    protected array $map;
+    private array $map;
 
     /**
      * @param array<string, list<string>> $hierarchy
@@ -70,7 +70,7 @@ class RoleHierarchy implements RoleHierarchyInterface
         return array_values($parentRoles);
     }
 
-    protected function buildRoleMap(): void
+    private function buildRoleMap(): void
     {
         $this->map = [];
 

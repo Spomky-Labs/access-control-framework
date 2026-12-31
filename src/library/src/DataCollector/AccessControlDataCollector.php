@@ -28,9 +28,9 @@ use Throwable;
  * a join that belongs here rather than in the decision, which no application should have to carry a
  * profiler field for.
  *
- * @final
+ * @internal
  */
-class AccessControlDataCollector extends DataCollector implements LateDataCollectorInterface
+final class AccessControlDataCollector extends DataCollector implements LateDataCollectorInterface
 {
     /**
      * @param iterable<VoterInterface> $voters

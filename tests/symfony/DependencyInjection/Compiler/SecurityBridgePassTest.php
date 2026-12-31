@@ -5,13 +5,12 @@ declare(strict_types=1);
 namespace AccessControl\Tests\Bundle\DependencyInjection\Compiler;
 
 use AccessControl\AccessRequest;
-use AccessControl\Attribute\AccessPolicy;
-use AccessControl\Attribute\AtLeastOneOf;
 use AccessControl\Bridge\Security\AuthorizationCheckerAdapter;
 use AccessControl\Bridge\Security\RoleHierarchyAdapter;
 use AccessControl\Bridge\Security\StrategyAdapter;
 use AccessControl\Bridge\Security\VoterAdapter;
 use AccessControl\Bundle\DependencyInjection\Compiler\SecurityBridgePass;
+use AccessControl\Bundle\Http\SecurityAccessRuleMap;
 use AccessControl\Bundle\Twig\SecurityExtensionWithoutAuthorization;
 use AccessControl\DecisionVote;
 use AccessControl\Strategy\MajorityStrategy;
@@ -23,6 +22,7 @@ use AccessControl\Tests\Fixtures\SecurityPostVoter;
 use AccessControl\Voter\Expression\ExpressionVoter;
 use AccessControl\Voter\RBAC\RoleHierarchy;
 use AccessControl\Voter\RBAC\RoleVoter;
+use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bridge\Twig\Extension\SecurityExtension;
@@ -43,6 +43,8 @@ use Symfony\Component\Security\Core\Authorization\Strategy\ConsensusStrategy;
 use Symfony\Component\Security\Core\Authorization\Strategy\PriorityStrategy;
 use Symfony\Component\Security\Core\Authorization\Strategy\UnanimousStrategy;
 use Symfony\Component\Security\Core\Role\RoleHierarchy as SecurityRoleHierarchy;
+use Symfony\Component\Security\Http\Firewall\AccessListener;
+use Symfony\Component\Security\Http\Firewall\ChannelListener;
 use function array_map;
 use function dirname;
 
@@ -412,32 +414,22 @@ final class SecurityBridgePassTest extends TestCase
 
     /**
      * The rules of security.access_control, enforced by this component rather than by the firewall.
-     * Read from the map SecurityExtension filled, so the matcher it built is carried across whole
-     * and the whole matching side comes for free.
-     *
-     * A rule naming several roles becomes an AtLeastOneOf: "roles: [A, B]" has always meant either
-     * of them, on whichever key.
+     * The map of Security is asked and not copied, so the reference is all there is to check here:
+     * what becomes of a rule is in SecurityAccessRuleMapTest.
      */
     public function testTheRulesOfSecurityAreTakenOver()
     {
         $container = $this->containerWithAccessControl();
         $container->register('security.access_map')
-            ->addMethodCall('add', [new Reference('app.matcher'), ['ROLE_ADMIN', new Reference('.security.expression.1')], 'https'])
-            ->addMethodCall('add', [new Reference('app.other_matcher'), ['ROLE_USER'], null]);
+            ->addMethodCall('add', [new Reference('app.matcher'), ['ROLE_ADMIN'], 'https']);
 
         new SecurityBridgePass()
             ->process($container);
 
-        $rules = $container->getDefinition('access_control.rule_map')
-            ->getArgument(0);
+        $ruleMap = $container->getDefinition('access_control.rule_map');
 
-        static::assertCount(2, $rules);
-        static::assertEquals(new Reference('app.matcher'), $rules[0]->getArgument(0));
-        static::assertSame('https', $rules[0]->getArgument(2));
-
-        static::assertSame(AtLeastOneOf::class, $rules[0]->getArgument(1)->getClass());
-        static::assertSame(AccessPolicy::class, $rules[1]->getArgument(1)->getClass());
-        static::assertSame('ROLE_USER', $rules[1]->getArgument(1)->getArgument(0));
+        static::assertSame(SecurityAccessRuleMap::class, $ruleMap->getClass());
+        static::assertEquals([new Reference('security.access_map')], $ruleMap->getArguments());
     }
 
     /**
@@ -469,35 +461,77 @@ final class SecurityBridgePassTest extends TestCase
     }
 
     /**
-     * A rule of Security's that asks for a channel is enforced here too, the channel travelling with
-     * the rule. Left to the firewall, it would be enforced off a map nobody consults any more.
+     * A rule that asks for a channel is enforced here too: left to the firewall, it would be enforced
+     * off a map nobody consults any more. The listener stays whatever the rules say so far, another
+     * compiler pass being free to add one that asks for a channel.
      */
-    public function testATakenOverRuleKeepsItsChannel()
+    #[DataProvider('provideChannels')]
+    public function testTheChannelListenerStaysWithTheRulesOfSecurity(?string $channel)
     {
         $container = $this->containerWithAccessControl();
         $container->register('security.access_map')
-            ->addMethodCall('add', [new Reference('app.matcher'), ['PUBLIC_ACCESS'], 'https']);
+            ->addMethodCall('add', [new Reference('app.matcher'), ['PUBLIC_ACCESS'], $channel]);
 
         new SecurityBridgePass()
             ->process($container);
 
         static::assertTrue($container->hasDefinition('access_control.listener.channel'));
-        static::assertSame('https', $container->getDefinition('access_control.rule_map')->getArgument(0)[0]->getArgument(2));
     }
 
     /**
-     * And a rule without one leaves this component's channel listener with nothing to do.
+     * @return iterable<string, array{0: ?string}>
      */
-    public function testTheChannelListenerGoesWhenNoRuleAsksForOne()
+    public static function provideChannels(): iterable
+    {
+        yield 'a rule that asks for one' => ['https'];
+        yield 'a rule that does not' => [null];
+    }
+
+    /**
+     * What the application put around or in the place of a listener that enforces the rules has its
+     * say on them, so the rules stay where that listener is.
+     *
+     * @param Closure(ContainerBuilder): mixed $customise
+     */
+    #[DataProvider('provideListenersOfTheApplication')]
+    public function testTheRulesStayInTheFirewallsWithAListenerOfTheApplication(Closure $customise)
     {
         $container = $this->containerWithAccessControl();
         $container->register('security.access_map')
             ->addMethodCall('add', [new Reference('app.matcher'), ['ROLE_ADMIN'], null]);
+        $container->register('security.access_listener', AccessListener::class);
+        $container->register('security.channel_listener', ChannelListener::class);
+        $container->setParameter('security.firewalls', ['main']);
+        $container->register('security.firewall.map.context.main')
+            ->setArguments([new IteratorArgument([new Reference('security.channel_listener'), new Reference('security.access_listener')])]);
+        $customise($container);
 
         new SecurityBridgePass()
             ->process($container);
 
-        static::assertFalse($container->hasDefinition('access_control.listener.channel'));
+        static::assertFalse($container->hasDefinition('access_control.rule_map'));
+        static::assertCount(2, $container->getDefinition('security.firewall.map.context.main')->getArgument(0)->getValues());
+    }
+
+    /**
+     * @return iterable<string, array{0: Closure(ContainerBuilder): mixed}>
+     */
+    public static function provideListenersOfTheApplication(): iterable
+    {
+        yield 'around the one that enforces the rules' => [
+            static fn (ContainerBuilder $container) => $container->register('app.listener')
+                ->setDecoratedService('security.access_listener'),
+        ];
+        yield 'in its place' => [
+            static fn (ContainerBuilder $container) => $container->register('security.access_listener', 'App\\AccessListener'),
+        ];
+        yield 'around the one that enforces the channels' => [
+            static fn (ContainerBuilder $container) => $container->register('app.listener')
+                ->setDecoratedService('security.channel_listener'),
+        ];
+        yield 'an alias to a service of its own' => [
+            static fn (ContainerBuilder $container) => $container->setAlias('security.channel_listener', 'app.listener'),
+        ];
     }
 
     /**
@@ -594,6 +628,8 @@ final class SecurityBridgePassTest extends TestCase
         static::assertSame('app.decision_manager', (string) $container->getAlias('security.access.decision_manager'));
         static::assertSame(SecurityExtension::class, $container->getDefinition('twig.extension.security')->getClass());
         static::assertTrue($container->hasDefinition('controller.is_granted_attribute_listener'));
+        static::assertFalse($container->hasDefinition('access_control.listener.is_granted'));
+        static::assertFalse($container->getDefinition('access_control.twig.extension')->getArgument(2));
     }
 
     /**

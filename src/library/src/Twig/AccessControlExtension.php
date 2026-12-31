@@ -32,6 +32,11 @@ final class AccessControlExtension extends AbstractExtension
     public function __construct(
         private readonly RequesterBoundChecker $accessChecker,
         private readonly AccessControlManagerInterface $accessControlManager,
+        /**
+         * False leaves is_granted() and is_granted_for_user() to Security's own extension: Twig says
+         * nothing when two extensions publish a function, it keeps one of them.
+         */
+        private readonly bool $answersIsGranted = true,
     ) {
     }
 
@@ -89,12 +94,16 @@ final class AccessControlExtension extends AbstractExtension
 
     public function getFunctions(): array
     {
-        return [
-            new TwigFunction('is_granted', $this->isGranted(...)),
-            new TwigFunction('is_granted_for_user', $this->isGrantedForUser(...)),
+        $functions = [
             new TwigFunction('access_control_decision', $this->decision(...)),
             new TwigFunction('access_control_decision_for_user', $this->decisionForUser(...)),
         ];
+
+        return $this->answersIsGranted ? [
+            new TwigFunction('is_granted', $this->isGranted(...)),
+            new TwigFunction('is_granted_for_user', $this->isGrantedForUser(...)),
+            ...$functions,
+        ] : $functions;
     }
 
     /**

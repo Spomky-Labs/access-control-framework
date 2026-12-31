@@ -15,6 +15,8 @@ use AccessControl\RequesterBoundChecker;
 use AccessControl\Twig\AccessControlExtension as AccessControlTwigExtension;
 use ArrayObject;
 use LogicException;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\Argument\TaggedIteratorArgument;
@@ -49,6 +51,24 @@ final class AccessControlExtensionTest extends TestCase
         foreach (['permit_overrides', 'deny_overrides', 'majority', 'first_applicable'] as $strategy) {
             static::assertTrue($container->hasDefinition('access_control.strategy.' . $strategy), $strategy);
         }
+    }
+
+    /**
+     * symfony/expression-language is only suggested, and an application that does not have it still
+     * gets the whole stack, the expressions aside.
+     */
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function testTheExpressionLanguageIsOptional()
+    {
+        self::hideNamespace('Symfony\\Component\\ExpressionLanguage\\');
+
+        $container = $this->load();
+
+        static::assertTrue($container->hasDefinition('access_control.manager'));
+        static::assertFalse($container->hasDefinition('access_control.expression_language'));
+        static::assertFalse($container->hasDefinition('access_control.voter.expression'));
+        static::assertFalse($container->hasDefinition('access_control.workflow.expression_language'));
     }
 
     public function testTheDefaults()
@@ -444,6 +464,18 @@ final class AccessControlExtensionTest extends TestCase
 
         static::assertSame('^/admin', $rules[0]->getArgument(0)->getArgument(0)[0]->getArgument(0));
         static::assertSame('^/', $rules[1]->getArgument(0)->getArgument(0)[0]->getArgument(0));
+    }
+
+    private static function hideNamespace(string $namespace): void
+    {
+        foreach (spl_autoload_functions() as $loader) {
+            spl_autoload_unregister($loader);
+            spl_autoload_register(static function (string $class) use ($loader, $namespace): void {
+                if (! str_starts_with($class, $namespace)) {
+                    $loader($class);
+                }
+            });
+        }
     }
 
     private function load(array $config = []): ContainerBuilder

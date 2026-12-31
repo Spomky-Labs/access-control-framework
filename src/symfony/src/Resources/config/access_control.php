@@ -115,10 +115,12 @@ return static function (ContainerConfigurator $container) {
                 'method' => 'reset',
             ])
 
+        // RequestPayloadPass adds the closure that maps the request payload.
         ->set('access_control.listener.access_policy', AccessPolicyListener::class)
             ->args([
                 service('access_control.requester_provider'),
                 service('access_control.policy_evaluator'),
+                service('access_control.expression_language')->nullOnInvalid(),
             ])
             ->tag('kernel.event_subscriber')
     ;

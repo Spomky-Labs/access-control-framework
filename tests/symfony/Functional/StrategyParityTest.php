@@ -45,9 +45,11 @@ final class StrategyParityTest extends WebTestCase
 
     private static string $attribute = 'THING';
 
+    private static ?int $priority = null;
+
     protected static function createKernel(array $options = []): KernelInterface
     {
-        return new StrategyParityKernel(self::$shape, self::$voters, self::$decisionManager, self::$accessControl, self::$attribute);
+        return new StrategyParityKernel(self::$shape, self::$voters, self::$decisionManager, self::$accessControl, self::$attribute, self::$priority);
     }
 
     /**
@@ -208,6 +210,64 @@ final class StrategyParityTest extends WebTestCase
         $alone = $this->answerOf(StrategyParityKernel::ACCESS_CONTROL, $voters, [], $accessControl);
 
         static::assertSame($security, $alone, 'The component alone does not answer like Security.');
+    }
+
+    /**
+     * The first voter that has something to say settles it, so the order is the answer. Security asks
+     * its own voters at 250 and 245, ahead of a voter an application gives no priority or a low one.
+     *
+     * @return iterable<string, array{0: string, 1: int, 2: string}>
+     */
+    public static function provideVotersOfTheApplication(): iterable
+    {
+        yield 'a role, without a priority' => ['ROLE_SUPER_ADMIN', 0, 'denied'];
+        yield 'a role, with a low priority' => ['ROLE_SUPER_ADMIN', 10, 'denied'];
+        yield 'a role, ahead of the voters of Security' => ['ROLE_SUPER_ADMIN', 300, 'granted'];
+        yield 'an authentication state, with a low priority' => ['IS_REMEMBERED', 10, 'denied'];
+        yield 'an authentication state, between the voters of Security' => ['IS_REMEMBERED', 247, 'denied'];
+        yield 'a role, between the voters of Security' => ['ROLE_SUPER_ADMIN', 247, 'granted'];
+    }
+
+    #[DataProvider('provideVotersOfTheApplication')]
+    public function testAVoterOfTheApplicationComesWhereItDidBeforeTheBundle(string $attribute, int $priority, string $expected)
+    {
+        self::$attribute = $attribute;
+        self::$priority = $priority;
+
+        try {
+            $security = $this->answerOf(StrategyParityKernel::SECURITY, [], [
+                'strategy' => 'priority',
+            ]);
+            $both = $this->answerOf(StrategyParityKernel::BOTH, [], [
+                'strategy' => 'priority',
+            ]);
+        } finally {
+            self::$attribute = 'THING';
+            self::$priority = null;
+        }
+
+        static::assertSame($expected, $security, 'Security did not answer what this test assumes.');
+        static::assertSame($security, $both, 'Installing the bundle changed the answer.');
+    }
+
+    /**
+     * An application without Security orders its voters around the same two marks.
+     */
+    public function testAVoterOfTheApplicationComesAfterTheVotersOfTheComponent()
+    {
+        self::$attribute = 'ROLE_SUPER_ADMIN';
+        self::$priority = 10;
+
+        try {
+            $alone = $this->answerOf(StrategyParityKernel::ACCESS_CONTROL, [], [], [
+                'default_strategy' => 'first_applicable',
+            ]);
+        } finally {
+            self::$attribute = 'THING';
+            self::$priority = null;
+        }
+
+        static::assertSame('denied', $alone);
     }
 
     /**

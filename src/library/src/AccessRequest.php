@@ -18,9 +18,8 @@ namespace AccessControl;
  * The word subject therefore means the thing being acted upon, as everywhere in Symfony, and not
  * the actor, as in the security literature. Keeping it is deliberate: it is the word every
  * application voter has used for a decade, the word of #[IsGranted] and of the Twig function, and
- * the word of AuthorizationCheckerInterface::isGranted(), which the Security bridge implements. A
- * rename would move the translation to that very seam instead of removing it. And requester says
- * more plainly than subject ever could who is doing the asking.
+ * the word of AuthorizationCheckerInterface::isGranted(). And requester says more plainly than
+ * subject ever could who is doing the asking.
  */
 final readonly class AccessRequest
 {

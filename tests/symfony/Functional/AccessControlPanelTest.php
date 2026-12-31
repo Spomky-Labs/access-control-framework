@@ -187,11 +187,12 @@ final class AccessControlPanelTest extends WebTestCase
             $rows[trim($row->filter('th')->text())] = trim($row->filter('td')->text());
         }
 
-        static::assertSame('AccessControl', $rows['Access decisions']);
+        static::assertSame('AccessControl', $rows['#[AccessPolicy]']);
         static::assertSame('AccessControl', $rows['#[IsGranted]']);
         static::assertSame('AccessControl', $rows['Role hierarchy']);
         static::assertSame('nobody', $rows['URL rules'], 'This application declares none.');
-        static::assertSame('0 bridged', $rows['Voters written against Security']);
+        static::assertSame('0 consulted by AccessControl', $rows['Voters written for Security']);
+        static::assertSame('0 consulted by Security', $rows['Voters written for AccessControl']);
     }
 
     public function testTheRegisteredVotersAreListedWhetherConsultedOrNot()

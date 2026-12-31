@@ -19,6 +19,7 @@ use Symfony\Component\Security\Core\Authentication\AuthenticationTrustResolver;
 use Symfony\Component\Security\Core\Authentication\Token\AbstractToken;
 use Symfony\Component\Security\Core\Authentication\Token\NullToken;
 use Symfony\Component\Security\Core\Authentication\Token\OfflineTokenInterface;
+use Symfony\Component\Security\Core\Authentication\Token\RememberMeToken;
 use Symfony\Component\Security\Core\Authentication\Token\SwitchUserToken;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\InvalidArgumentException;
@@ -99,6 +100,31 @@ final class AuthenticatedVoterTest extends TestCase
             ->vote(new AccessRequest(new NullToken(), 'IS_AUTHENTICATED_FULLY'));
 
         static::assertSame(DecisionVote::ACCESS_DENIED, $outcome->decision);
+    }
+
+    /**
+     * Somebody a cookie remembers is authenticated, but not fully, and somebody who has just logged
+     * in is not remembered.
+     */
+    #[DataProvider('provideDegreesOfAuthentication')]
+    public function testEachStateIsADegreeOfAuthentication(string $state, bool $remembered, bool $fully): void
+    {
+        $user = new InMemoryUser('alice', null, ['ROLE_USER']);
+        $voter = $this->createVoter();
+
+        static::assertSame($remembered, $voter->vote(new AccessRequest(new RememberMeToken($user, 'main'), $state))->decision === DecisionVote::ACCESS_GRANTED);
+        static::assertSame($fully, $voter->vote(new AccessRequest(new UsernamePasswordToken($user, 'main', ['ROLE_USER']), $state))->decision === DecisionVote::ACCESS_GRANTED);
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: bool, 2: bool}>
+     */
+    public static function provideDegreesOfAuthentication(): iterable
+    {
+        yield 'authenticated' => ['IS_AUTHENTICATED', true, true];
+        yield 'authenticated or remembered' => ['IS_AUTHENTICATED_REMEMBERED', true, true];
+        yield 'remembered' => ['IS_REMEMBERED', true, false];
+        yield 'fully authenticated' => ['IS_AUTHENTICATED_FULLY', false, true];
     }
 
     /**

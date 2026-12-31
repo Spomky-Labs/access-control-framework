@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace AccessControl\Tests\Bundle\Functional;
 
 use AccessControl\Bundle\Test\AccessControlAssertionsTrait;
-use AccessControl\Bundle\Twig\SecurityExtensionWithoutAuthorization;
+use AccessControl\Twig\AccessControlExtension;
+use Symfony\Bridge\Twig\Extension\SecurityExtension;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpKernel\KernelInterface;
+use Twig\TwigFunction;
+use function array_intersect;
+use function array_map;
 
 /**
  * An application migrating will hold both kinds of rule for a while, so they have to work side by
@@ -97,37 +101,38 @@ final class RulesWithSecurityTest extends WebTestCase
     }
 
     /**
-     * The two functions this component answers become its own the moment the bundle is registered,
-     * and Security's extension is left publishing the rest. One of the two has to go rather than
-     * face the other: Twig keeps whichever extension was initialised last and says nothing.
+     * Twig keeps whichever is_granted() was initialised last and says nothing, so one of the two has
+     * to go. Security's stays, and the question does not reach the component.
      */
-    public function testTheTwigFunctionsAreAnsweredByTheComponent()
+    public function testTheTwigFunctionsAreAnsweredBySecurity()
     {
         $client = static::createClient();
         $client->request('GET', '/rules/twig/template', server: $this->credentials('alice'));
 
         static::assertSame('admin|not-super', trim($client->getResponse()->getContent()));
-        static::assertTrue(static::getContainer()->has('access_control.twig.extension'));
-        $this->assertAccessWasGrantedOn('ROLE_ADMIN');
+        $this->assertAccessDecisionCount(0);
     }
 
     /**
-     * And what this component does not answer is untouched: impersonation is authentication, which
-     * stays with Security, so its own extension keeps publishing those.
+     * A template has the functions of both, each published once.
      */
-    public function testSecurityKeepsPublishingWhatTheComponentDoesNotAnswer()
+    public function testTheTwigFunctionsOfBothArePublished()
     {
         static::createClient();
+        $twig = static::getContainer()->get('twig');
+        $names = static fn (string $extension): array => array_map(
+            static fn (TwigFunction $function): string => $function->getName(),
+            $twig->getExtension($extension)
+                ->getFunctions(),
+        );
 
-        $functions = [];
-        foreach (static::getContainer()->get('twig')->getExtension(SecurityExtensionWithoutAuthorization::class)->getFunctions() as $function) {
-            $functions[] = $function->getName();
-        }
+        $security = $names(SecurityExtension::class);
+        $component = $names(AccessControlExtension::class);
 
-        static::assertContains('impersonation_exit_path', $functions);
-        static::assertContains('access_decision', $functions);
-        static::assertNotContains('is_granted', $functions);
-        static::assertNotContains('is_granted_for_user', $functions);
+        static::assertContains('is_granted', $security);
+        static::assertContains('access_decision', $security);
+        static::assertContains('access_control_decision', $component);
+        static::assertSame([], array_intersect($security, $component));
     }
 
     public function testTheInjectedCheckerWorksWithAFirewallToo()
@@ -139,19 +144,18 @@ final class RulesWithSecurityTest extends WebTestCase
     }
 
     /**
-     * With a firewall, #[IsGranted] is read by this component and Security's own listener steps
-     * aside. The decision count is what proves it: two listeners would ask the same question twice,
-     * which costs a full round of voters and shows up as two questions in the profiler.
+     * With a firewall, #[IsGranted] is read by Security and the component's own listener steps
+     * aside: two listeners would ask the same question twice, which costs a full round of voters.
      */
-    public function testTheAttributeIsDecidedOnceAndOnlyOnce()
+    public function testTheAttributeIsReadBySecurityAlone()
     {
         $client = static::createClient();
         $client->request('GET', '/rules/helper/is-granted-attribute', server: $this->credentials('alice'));
 
         static::assertSame('reached', $client->getResponse()->getContent());
-        static::assertTrue(static::getContainer()->has('access_control.listener.is_granted'));
-        static::assertFalse(static::getContainer()->has('controller.is_granted_attribute_listener'));
-        $this->assertAccessDecisionCount(1);
+        static::assertFalse(static::getContainer()->has('access_control.listener.is_granted'));
+        static::assertTrue(static::getContainer()->has('controller.is_granted_attribute_listener'));
+        $this->assertAccessDecisionCount(0);
     }
 
     private function credentials(string $user): array

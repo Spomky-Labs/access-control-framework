@@ -28,9 +28,9 @@ use Symfony\Component\Security\Core\User\InMemoryUser;
 /**
  * An application voter written against Security, answering through this component untouched.
  *
- * Every Symfony application has such voters. Without this adapter they would stop being consulted
- * the day the decision manager is pointed at the component, silently, which is why this is the
- * piece the deprecation of Security's VoterInterface waits on.
+ * Every Symfony application has such voters. Without this adapter they would have no say in what is
+ * asked to the component, silently, which is why this is the piece the deprecation of Security's
+ * VoterInterface waits on.
  */
 final class VoterAdapterTest extends TestCase
 {

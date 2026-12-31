@@ -17,9 +17,8 @@ use Symfony\Component\Workflow\EventListener\GuardListener as SecurityGuardListe
  * to compile without them. This one hands the guards to a listener of this component instead, and
  * takes down the flag that pass reads, so it steps aside rather than throwing.
  *
- * It deliberately does nothing when Security is there. The guards of such an application already
- * reach this component, security.access.decision_manager being an alias to ours, so swapping the
- * listener would gain nothing and would cost the trust resolver an expression may name.
+ * It deliberately does nothing when Security is there: a guard is one of its own questions, and the
+ * voters written for this component are among those it consults.
  *
  * @internal
  */

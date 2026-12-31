@@ -103,25 +103,8 @@ final class SeveralAttributesTest extends WebTestCase
     #[DataProvider('provideRules')]
     public function testARuleWithSeveralAttributesAnswersAlike(array $rule, array $decisionManager, int $expected)
     {
-        $security = $this->statusOf('/page', false, $rule, $decisionManager);
-        $both = $this->statusOf('/page', true, $rule, $decisionManager);
-
-        static::assertSame($expected, $security, 'Security did not answer what this test assumes.');
-        static::assertSame($security, $both, 'Installing the bundle changed the answer.');
-    }
-
-    /**
-     * The firewall asks this way when it keeps the rules, which it does as soon as the application
-     * put something around the listener that enforces them.
-     *
-     * @param array<string, mixed> $rule
-     * @param array<mixed>         $decisionManager
-     */
-    #[DataProvider('provideRules')]
-    public function testTheDecisionManagerAskedAboutSeveralAttributesAnswersAlike(array $rule, array $decisionManager, int $expected)
-    {
-        $security = $this->statusOf('/ask', false, $rule, $decisionManager);
-        $both = $this->statusOf('/ask', true, $rule, $decisionManager);
+        $security = $this->statusOf(false, $rule, $decisionManager);
+        $both = $this->statusOf(true, $rule, $decisionManager);
 
         static::assertSame($expected, $security, 'Security did not answer what this test assumes.');
         static::assertSame($security, $both, 'Installing the bundle changed the answer.');
@@ -141,7 +124,7 @@ final class SeveralAttributesTest extends WebTestCase
      * @param array<string, mixed> $rule
      * @param array<mixed>         $decisionManager
      */
-    private function statusOf(string $path, bool $withAccessControl, array $rule, array $decisionManager): int
+    private function statusOf(bool $withAccessControl, array $rule, array $decisionManager): int
     {
         self::$withAccessControl = $withAccessControl;
         self::$rule = $rule;
@@ -149,7 +132,7 @@ final class SeveralAttributesTest extends WebTestCase
         self::ensureKernelShutdown();
 
         $client = static::createClient();
-        $client->request('GET', $path, server: [
+        $client->request('GET', '/page', server: [
             'PHP_AUTH_USER' => 'alice',
             'PHP_AUTH_PW' => 'pa$$word',
         ]);

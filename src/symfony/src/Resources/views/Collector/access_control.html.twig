@@ -329,7 +329,7 @@
 
                     <p class="help">
                         Which stack answers each kind of question in this application, as settled when the container
-                        was built. Two applications carrying the same bundles can differ here.
+                        was built. Security keeps every question asked to it, and its own panel shows them.
                     </p>
 
                     <table class="integration">
@@ -341,8 +341,11 @@
                         </thead>
 
                         <tbody>
+                            <tr>
+                                <th scope="row" class="font-normal">#[AccessPolicy]</th>
+                                <td class="font-normal">AccessControl</td>
+                            </tr>
                             {% for row in [
-                                { label: 'Access decisions', key: 'decisions' },
                                 { label: 'URL rules', key: 'rules' },
                                 { label: '#[IsGranted]', key: 'is_granted' },
                                 { label: 'is_granted() in templates', key: 'twig' },
@@ -356,8 +359,6 @@
                                             AccessControl
                                         {% elseif who == 'security' %}
                                             Security
-                                        {% elseif who == 'application' %}
-                                            a decision manager of the application
                                         {% else %}
                                             <em class="text-muted">nobody</em>
                                         {% endif %}
@@ -365,8 +366,12 @@
                                 </tr>
                             {% endfor %}
                             <tr>
-                                <th scope="row" class="font-normal">Voters written against Security</th>
-                                <td class="font-normal">{{ collector.integration.bridged_voters|default(0) }} bridged</td>
+                                <th scope="row" class="font-normal">Voters written for Security</th>
+                                <td class="font-normal">{{ collector.integration.bridged_voters|default(0) }} consulted by AccessControl</td>
+                            </tr>
+                            <tr>
+                                <th scope="row" class="font-normal">Voters written for AccessControl</th>
+                                <td class="font-normal">{{ collector.integration.offered_voters|default(0) }} consulted by Security</td>
                             </tr>
                         </tbody>
                     </table>

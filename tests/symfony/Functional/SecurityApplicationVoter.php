@@ -11,8 +11,8 @@ use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
 use function in_array;
 
 /**
- * The voter an application writes, untouched by the migration. It must keep being consulted once
- * the decision manager is pointed at the component, which is what the bridge is for.
+ * The voter an application writes, untouched by the migration. It must be consulted by the component
+ * as it is by Security, which is what the bridge is for.
  */
 class SecurityApplicationVoter implements VoterInterface, CacheableVoterInterface
 {

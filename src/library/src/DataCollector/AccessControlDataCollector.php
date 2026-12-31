@@ -46,9 +46,8 @@ final class AccessControlDataCollector extends DataCollector implements LateData
          */
         private readonly ?string $defaultStrategyAlias = null,
         /**
-         * Which stack ends up answering each kind of question, as the bundle settled it when the
-         * container was built. Two applications carrying the same two bundles can differ here, and
-         * they look alike from the outside until one of them answers through the wrong engine.
+         * Which stack answers each kind of question, as the bundle settled it when the container was
+         * built.
          *
          * @var array<string, mixed>
          */

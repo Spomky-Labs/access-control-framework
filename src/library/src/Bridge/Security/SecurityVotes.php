@@ -10,13 +10,12 @@ use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
 
 /**
- * The votes of this component, said again as Security's Vote objects, for whatever reads Security's AccessDecision:
- * a template, IsGrantedAttributeListener, or a combining algorithm written against Security.
+ * The votes of this component, said again as Security's Vote objects, for a combining algorithm written against
+ * Security.
  *
  * Each vote keeps everything it can carry across: its verdict, each of its reasons on its own, and the data the voter
  * gave the combining algorithm. The voter is named by the class the application wrote rather than by the adapter this
- * bridge wrapped it in, which is what Security reported before the switch and what a template asking who refused
- * expects to read.
+ * bridge wrapped it in.
  *
  * @internal
  */

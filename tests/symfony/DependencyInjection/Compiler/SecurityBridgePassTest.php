@@ -5,16 +5,15 @@ declare(strict_types=1);
 namespace AccessControl\Tests\Bundle\DependencyInjection\Compiler;
 
 use AccessControl\AccessRequest;
-use AccessControl\Bridge\Security\AuthorizationCheckerAdapter;
+use AccessControl\Bridge\Security\AccessControlVoterAdapter;
 use AccessControl\Bridge\Security\RoleHierarchyAdapter;
 use AccessControl\Bridge\Security\StrategyAdapter;
 use AccessControl\Bridge\Security\VoterAdapter;
 use AccessControl\Bundle\DependencyInjection\Compiler\SecurityBridgePass;
-use AccessControl\Bundle\Http\SecurityAccessRuleMap;
-use AccessControl\Bundle\Twig\SecurityExtensionWithoutAuthorization;
 use AccessControl\DecisionVote;
 use AccessControl\Strategy\MajorityStrategy;
 use AccessControl\Tests\Bundle\Functional\AlwaysDenyingStrategy;
+use AccessControl\Tests\Bundle\Functional\FixedAccessControlVoter;
 use AccessControl\Tests\Fixtures\DefaultPrioritySecurityVoter;
 use AccessControl\Tests\Fixtures\FirstSecurityVoter;
 use AccessControl\Tests\Fixtures\LastSecurityVoter;
@@ -38,6 +37,7 @@ use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Security\Core\Authentication\AuthenticationTrustResolver;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
+use Symfony\Component\Security\Core\Authorization\AccessDecisionManager;
 use Symfony\Component\Security\Core\Authorization\Strategy\AffirmativeStrategy;
 use Symfony\Component\Security\Core\Authorization\Strategy\ConsensusStrategy;
 use Symfony\Component\Security\Core\Authorization\Strategy\PriorityStrategy;
@@ -45,8 +45,14 @@ use Symfony\Component\Security\Core\Authorization\Strategy\UnanimousStrategy;
 use Symfony\Component\Security\Core\Role\RoleHierarchy as SecurityRoleHierarchy;
 use Symfony\Component\Security\Http\Firewall\AccessListener;
 use Symfony\Component\Security\Http\Firewall\ChannelListener;
+use function array_filter;
+use function array_keys;
 use function array_map;
 use function dirname;
+use function ksort;
+use function serialize;
+use function str_starts_with;
+use const ARRAY_FILTER_USE_KEY;
 
 final class SecurityBridgePassTest extends TestCase
 {
@@ -56,6 +62,13 @@ final class SecurityBridgePassTest extends TestCase
         'security.access.authenticated_voter',
         'security.access.expression_voter',
         'security.access.closure_voter',
+    ];
+
+    private const array COMPONENT_OWN_VOTERS = [
+        'access_control.voter.role',
+        'access_control.voter.authenticated',
+        'access_control.voter.expression',
+        'access_control.voter.closure',
     ];
 
     /**
@@ -128,8 +141,7 @@ final class SecurityBridgePassTest extends TestCase
      * written down somewhere. Read from the definition SecurityExtension built, never from the
      * configuration, which this bundle's extension is not allowed to see.
      *
-     * Two consumers owe the developer the word they wrote rather than only the one this component
-     * uses: the panel, and access_decision() in a template, which reads it off the decision itself.
+     * The panel owes the developer the word they wrote rather than only the one this component uses.
      */
     #[DataProvider('provideStrategies')]
     public function testTheChosenAlgorithmIsCarriedOver(string $securityStrategy, string $expected, string $securityName)
@@ -143,9 +155,7 @@ final class SecurityBridgePassTest extends TestCase
             ->process($container);
 
         static::assertSame($expected, $container->getParameter('access_control.default_strategy'));
-
         static::assertSame($securityName, $container->getParameter('.access_control.default_strategy_alias'));
-        static::assertSame($securityName, $container->getDefinition('access_control.access_decision_manager')->getArgument(3));
     }
 
     public function testTheEqualityRuleOfConsensusIsCarriedOver()
@@ -162,26 +172,54 @@ final class SecurityBridgePassTest extends TestCase
 
     /**
      * An application may name a combining algorithm of its own, which the bridge wraps rather than
-     * replaces, exactly as it wraps the voters.
+     * replaces, exactly as it wraps the voters. It may also have written the definition itself,
+     * where the algorithm is in place or its argument is named.
      *
-     * What a template reads is then the algorithm the application named, which is what Security
-     * reported too, and not the adapter this bridge wrapped it in.
+     * @param array<mixed> $arguments
      */
-    public function testAnAlgorithmOfTheApplicationIsWrapped()
+    #[DataProvider('provideAlgorithmsOfTheApplication')]
+    public function testAnAlgorithmOfTheApplicationIsWrapped(array $arguments, Definition|Reference $strategy)
     {
         $container = $this->containerWithAccessControl();
         $container->register('app.strategy', AlwaysDenyingStrategy::class);
         $container->getDefinition('security.access.decision_manager')
-            ->setArguments([[], new Reference('app.strategy')]);
+            ->setArguments($arguments);
 
         new SecurityBridgePass()
             ->process($container);
 
         static::assertSame('security', $container->getParameter('access_control.default_strategy'));
         static::assertSame(StrategyAdapter::class, $container->getDefinition('access_control.strategy.security')->getClass());
-        static::assertEquals(new Reference('app.strategy'), $container->getDefinition('access_control.strategy.security')->getArgument(0));
+        static::assertEquals($strategy, $container->getDefinition('access_control.strategy.security')->getArgument(0));
+    }
 
-        static::assertSame(AlwaysDenyingStrategy::class, $container->getDefinition('access_control.access_decision_manager')->getArgument(3));
+    /**
+     * @return iterable<string, array{0: array<mixed>, 1: Definition|Reference}>
+     */
+    public static function provideAlgorithmsOfTheApplication(): iterable
+    {
+        yield 'a service' => [[[], new Reference('app.strategy')], new Reference('app.strategy')];
+        yield 'a definition in place' => [[[], new Definition(AlwaysDenyingStrategy::class)], new Definition(AlwaysDenyingStrategy::class)];
+        yield 'a named argument' => [[
+            '$strategy' => new Reference('app.strategy'),
+        ], new Reference('app.strategy')];
+    }
+
+    /**
+     * A decision manager of the application names no algorithm that could be read, whatever the
+     * arguments its own constructor takes.
+     */
+    public function testNoAlgorithmIsReadFromAManagerOfTheApplication()
+    {
+        $container = $this->containerWithAccessControl();
+        $container->register('security.access.decision_manager', 'App\\DecisionManager')
+            ->setArguments([[], new Definition(UnanimousStrategy::class, [false])]);
+
+        new SecurityBridgePass()
+            ->process($container);
+
+        static::assertSame('permit_overrides', $container->getParameter('access_control.default_strategy'));
+        static::assertFalse($container->hasDefinition('access_control.strategy.security'));
     }
 
     /**
@@ -315,17 +353,99 @@ final class SecurityBridgePassTest extends TestCase
     }
 
     /**
-     * Registering the bundle is the opt-in, and this is where it takes effect: everything that asks
-     * Security for a decision is answered by the component from here on.
+     * Installing the bundle changes no answer of an application because it changes no service that
+     * gives one. Everything Security registered is what it was, down to the listeners of a firewall
+     * and to a manager the application put in the place of the shipped one.
+     *
+     * @param Closure(ContainerBuilder): mixed $customise
      */
-    public function testTheDecisionManagerIsPointedAtTheComponent()
+    #[DataProvider('provideCustomisationsOfSecurity')]
+    public function testNothingOfSecurityIsTouched(Closure $customise)
     {
         $container = $this->containerWithAccessControl();
+        $container->register('access_control.twig.extension');
+        $container->register('access_control.listener.is_granted');
+        $container->register('access_control.listener.channel');
+        $container->register('security.authorization_checker');
+        $container->register('security.role_hierarchy', SecurityRoleHierarchy::class)
+            ->setArguments([[]]);
+        $container->register('security.access_map')
+            ->addMethodCall('add', [new Reference('app.matcher'), ['ROLE_ADMIN'], 'https']);
+        $container->register('security.access_listener', AccessListener::class);
+        $container->register('security.channel_listener', ChannelListener::class);
+        $container->setParameter('security.firewalls', ['main']);
+        $container->register('security.firewall.map.context.main')
+            ->setArguments([new IteratorArgument([new Reference('security.channel_listener'), new Reference('security.access_listener')])]);
+        $container->register('twig.extension.security', SecurityExtension::class)
+            ->addTag('twig.extension');
+        $container->register('controller.is_granted_attribute_listener')
+            ->addTag('kernel.event_subscriber');
+        $container->register('app.post_voter', SecurityPostVoter::class)
+            ->addTag('security.voter');
+        foreach (self::SECURITY_OWN_VOTERS as $id) {
+            $container->register($id)
+                ->addTag('security.voter');
+        }
+
+        $customise($container);
+        $before = $this->servicesOfOthers($container);
 
         new SecurityBridgePass()
             ->process($container);
 
-        static::assertSame('access_control.access_decision_manager', (string) $container->getAlias('security.access.decision_manager'));
+        static::assertSame($before, $this->servicesOfOthers($container));
+    }
+
+    /**
+     * @return iterable<string, array{0: Closure(ContainerBuilder): mixed}>
+     */
+    public static function provideCustomisationsOfSecurity(): iterable
+    {
+        yield 'as shipped' => [
+            static fn (ContainerBuilder $container) => $container,
+        ];
+        yield 'a decision manager of the application' => [static function (ContainerBuilder $container): void {
+            $container->removeDefinition('security.access.decision_manager');
+            $container->setAlias('security.access.decision_manager', 'app.decision_manager');
+        }];
+        yield 'something around the authorization checker' => [
+            static fn (ContainerBuilder $container) => $container->register('app.checker')
+                ->setDecoratedService('security.authorization_checker'),
+        ];
+        yield 'something around the listener of the rules' => [
+            static fn (ContainerBuilder $container) => $container->register('app.listener')
+                ->setDecoratedService('security.access_listener'),
+        ];
+    }
+
+    /**
+     * Two listeners would decide the attribute twice, and Twig keeps whichever is_granted() was
+     * registered last without a word. So the component steps aside where Security is, and says so.
+     */
+    public function testTheComponentStepsAsideWhereSecurityAnswers()
+    {
+        $container = $this->containerWithAccessControl();
+        $container->setParameter('.access_control.integration', []);
+        $container->register('access_control.listener.is_granted');
+        $container->register('controller.is_granted_attribute_listener');
+        $container->register('access_control.twig.extension');
+        $container->register('twig.extension.security', SecurityExtension::class);
+        $container->register('security.access_map')
+            ->addMethodCall('add', [new Reference('app.matcher'), ['ROLE_ADMIN'], null]);
+
+        new SecurityBridgePass()
+            ->process($container);
+
+        static::assertFalse($container->hasDefinition('access_control.listener.is_granted'));
+        static::assertFalse($container->getDefinition('access_control.twig.extension')->getArgument(2));
+        static::assertEquals([
+            'security_bundle' => true,
+            'is_granted' => 'security',
+            'twig' => 'security',
+            'rules' => 'security',
+            'bridged_voters' => 0,
+            'offered_voters' => 0,
+        ], $container->getParameter('.access_control.integration'));
     }
 
     /**
@@ -341,8 +461,6 @@ final class SecurityBridgePassTest extends TestCase
             ->process($container);
 
         static::assertFalse($container->hasDefinition('access_control.requester_provider.token_storage'));
-        static::assertFalse($container->hasDefinition('access_control.access_decision_manager'));
-        static::assertFalse($container->hasDefinition('access_control.authorization_checker'));
         static::assertSame('access_control.requester_provider.static', (string) $container->getAlias('access_control.requester_provider'));
     }
 
@@ -413,128 +531,6 @@ final class SecurityBridgePassTest extends TestCase
     }
 
     /**
-     * The rules of security.access_control, enforced by this component rather than by the firewall.
-     * The map of Security is asked and not copied, so the reference is all there is to check here:
-     * what becomes of a rule is in SecurityAccessRuleMapTest.
-     */
-    public function testTheRulesOfSecurityAreTakenOver()
-    {
-        $container = $this->containerWithAccessControl();
-        $container->register('security.access_map')
-            ->addMethodCall('add', [new Reference('app.matcher'), ['ROLE_ADMIN'], 'https']);
-
-        new SecurityBridgePass()
-            ->process($container);
-
-        $ruleMap = $container->getDefinition('access_control.rule_map');
-
-        static::assertSame(SecurityAccessRuleMap::class, $ruleMap->getClass());
-        static::assertEquals([new Reference('security.access_map')], $ruleMap->getArguments());
-    }
-
-    /**
-     * And both links leave every firewall, the rules and the channel going together: leaving either
-     * would answer the same rule twice.
-     */
-    public function testTheRulesAreTakenOutOfTheFirewalls()
-    {
-        $container = $this->containerWithAccessControl();
-        $container->register('security.access_map')
-            ->addMethodCall('add', [new Reference('app.matcher'), ['ROLE_ADMIN'], null]);
-        $container->setParameter('security.firewalls', ['main']);
-        $container->register('security.firewall.map.context.main')
-            ->setArguments([new IteratorArgument([
-                new Reference('security.channel_listener'),
-                new Reference('security.firewall.authenticator.main'),
-                new Reference('security.access_listener'),
-            ])]);
-
-        new SecurityBridgePass()
-            ->process($container);
-
-        static::assertEquals(
-            [new Reference('security.firewall.authenticator.main')],
-            $container->getDefinition('security.firewall.map.context.main')
-                ->getArgument(0)
-                ->getValues(),
-        );
-    }
-
-    /**
-     * A rule that asks for a channel is enforced here too: left to the firewall, it would be enforced
-     * off a map nobody consults any more. The listener stays whatever the rules say so far, another
-     * compiler pass being free to add one that asks for a channel.
-     */
-    #[DataProvider('provideChannels')]
-    public function testTheChannelListenerStaysWithTheRulesOfSecurity(?string $channel)
-    {
-        $container = $this->containerWithAccessControl();
-        $container->register('security.access_map')
-            ->addMethodCall('add', [new Reference('app.matcher'), ['PUBLIC_ACCESS'], $channel]);
-
-        new SecurityBridgePass()
-            ->process($container);
-
-        static::assertTrue($container->hasDefinition('access_control.listener.channel'));
-    }
-
-    /**
-     * @return iterable<string, array{0: ?string}>
-     */
-    public static function provideChannels(): iterable
-    {
-        yield 'a rule that asks for one' => ['https'];
-        yield 'a rule that does not' => [null];
-    }
-
-    /**
-     * What the application put around or in the place of a listener that enforces the rules has its
-     * say on them, so the rules stay where that listener is.
-     *
-     * @param Closure(ContainerBuilder): mixed $customise
-     */
-    #[DataProvider('provideListenersOfTheApplication')]
-    public function testTheRulesStayInTheFirewallsWithAListenerOfTheApplication(Closure $customise)
-    {
-        $container = $this->containerWithAccessControl();
-        $container->register('security.access_map')
-            ->addMethodCall('add', [new Reference('app.matcher'), ['ROLE_ADMIN'], null]);
-        $container->register('security.access_listener', AccessListener::class);
-        $container->register('security.channel_listener', ChannelListener::class);
-        $container->setParameter('security.firewalls', ['main']);
-        $container->register('security.firewall.map.context.main')
-            ->setArguments([new IteratorArgument([new Reference('security.channel_listener'), new Reference('security.access_listener')])]);
-        $customise($container);
-
-        new SecurityBridgePass()
-            ->process($container);
-
-        static::assertFalse($container->hasDefinition('access_control.rule_map'));
-        static::assertCount(2, $container->getDefinition('security.firewall.map.context.main')->getArgument(0)->getValues());
-    }
-
-    /**
-     * @return iterable<string, array{0: Closure(ContainerBuilder): mixed}>
-     */
-    public static function provideListenersOfTheApplication(): iterable
-    {
-        yield 'around the one that enforces the rules' => [
-            static fn (ContainerBuilder $container) => $container->register('app.listener')
-                ->setDecoratedService('security.access_listener'),
-        ];
-        yield 'in its place' => [
-            static fn (ContainerBuilder $container) => $container->register('security.access_listener', 'App\\AccessListener'),
-        ];
-        yield 'around the one that enforces the channels' => [
-            static fn (ContainerBuilder $container) => $container->register('app.listener')
-                ->setDecoratedService('security.channel_listener'),
-        ];
-        yield 'an alias to a service of its own' => [
-            static fn (ContainerBuilder $container) => $container->setAlias('security.channel_listener', 'app.listener'),
-        ];
-    }
-
-    /**
      * Declaring rules on both keys is the union of the two rather than one of them, and a rule moved
      * across without the original being deleted quietly yields the intersection of the permissions.
      */
@@ -552,25 +548,6 @@ final class SecurityBridgePassTest extends TestCase
             ->process($container);
     }
 
-    /**
-     * Twig keeps whichever extension is initialised last and says nothing about the other, so two
-     * is_granted() functions cannot be left facing each other.
-     */
-    public function testTheTwigFunctionsAreTakenOverFromSecurity()
-    {
-        $container = $this->containerWithAccessControl();
-        $container->register('access_control.twig.extension');
-        $container->register('twig.extension.security', SecurityExtension::class);
-
-        new SecurityBridgePass()
-            ->process($container);
-
-        static::assertTrue($container->hasDefinition('access_control.twig.extension'));
-        static::assertSame(SecurityExtensionWithoutAuthorization::class, $container->getDefinition('twig.extension.security')->getClass());
-        static::assertSame(SecurityExtension::class, $container->getDefinition('access_control.twig.extension.security')->getClass());
-        static::assertSame([], $container->getDefinition('access_control.twig.extension.security')->getTag('twig.extension'));
-    }
-
     public function testTheTwigFunctionsStayWhenSecurityPublishesNone()
     {
         $container = $this->containerWithAccessControl();
@@ -584,9 +561,8 @@ final class SecurityBridgePassTest extends TestCase
 
     /**
      * An application may name a decision manager of its own, which SecurityExtension puts here as an
-     * alias rather than a definition. Reading that as "SecurityBundle is not registered" took the
-     * whole bridge out: measured, with a firewall and a logged in user, every requester on this side
-     * became anonymous while the Twig functions and the attribute had already been taken over.
+     * alias rather than a definition. Reading that as "SecurityBundle is not registered" would take
+     * the whole bridge out, and every requester on this side would be anonymous whoever is logged in.
      */
     public function testAManagerOfTheApplicationKeepsTheBridgeAlive()
     {
@@ -606,47 +582,6 @@ final class SecurityBridgePassTest extends TestCase
             $container->getDefinition('access_control.voter.authenticated')
                 ->getArgument(0),
         );
-    }
-
-    /**
-     * And it keeps answering every question it was chosen to answer. Taking the attribute or the
-     * Twig functions over would hand them to an engine the application did not pick.
-     */
-    public function testAManagerOfTheApplicationIsNeverTakenOver()
-    {
-        $container = $this->containerWithAccessControl();
-        $container->removeDefinition('security.access.decision_manager');
-        $container->setAlias('security.access.decision_manager', 'app.decision_manager');
-        $container->register('access_control.twig.extension');
-        $container->register('twig.extension.security', SecurityExtension::class);
-        $container->register('access_control.listener.is_granted');
-        $container->register('controller.is_granted_attribute_listener');
-
-        new SecurityBridgePass()
-            ->process($container);
-
-        static::assertSame('app.decision_manager', (string) $container->getAlias('security.access.decision_manager'));
-        static::assertSame(SecurityExtension::class, $container->getDefinition('twig.extension.security')->getClass());
-        static::assertTrue($container->hasDefinition('controller.is_granted_attribute_listener'));
-        static::assertFalse($container->hasDefinition('access_control.listener.is_granted'));
-        static::assertFalse($container->getDefinition('access_control.twig.extension')->getArgument(2));
-    }
-
-    /**
-     * Registering this bundle is the opt-in, so the attribute is the component's to read from then
-     * on. Leaving both listeners would decide it twice.
-     */
-    public function testTheIsGrantedAttributeIsTakenOverFromSecurity()
-    {
-        $container = $this->containerWithAccessControl();
-        $container->register('access_control.listener.is_granted');
-        $container->register('controller.is_granted_attribute_listener');
-
-        new SecurityBridgePass()
-            ->process($container);
-
-        static::assertTrue($container->hasDefinition('access_control.listener.is_granted'));
-        static::assertFalse($container->hasDefinition('controller.is_granted_attribute_listener'));
     }
 
     /**
@@ -697,9 +632,6 @@ final class SecurityBridgePassTest extends TestCase
             ->setArguments([null]);
         $container->register('access_control.requester_provider.static');
         $container->register('access_control.requester_provider.token_storage');
-        $container->register('access_control.access_decision_manager')
-            ->setArguments([null, null, null, 'permit_overrides']);
-        $container->register('access_control.authorization_checker');
         $container->setAlias('access_control.requester_provider', 'access_control.requester_provider.token_storage');
 
         return $container;
@@ -751,6 +683,66 @@ final class SecurityBridgePassTest extends TestCase
         }
 
         static::assertTrue($container->hasDefinition('access_control.voter.bridge.app.post_voter'));
+    }
+
+    /**
+     * Security answers #[IsGranted] and is_granted(), so a voter moved to the component's contract
+     * would have no say in them any more, silently.
+     */
+    public function testAVoterOfTheComponentIsOfferedToSecurity()
+    {
+        $container = $this->containerWithAccessControl();
+        $container->register('app.component_voter', FixedAccessControlVoter::class)
+            ->addTag('access_control.voter', [
+                'priority' => 12,
+            ]);
+
+        new SecurityBridgePass()
+            ->process($container);
+
+        $offered = $container->getDefinition('access_control.voter.offered.app.component_voter');
+
+        static::assertSame(AccessControlVoterAdapter::class, $offered->getClass());
+        static::assertEquals([new Reference('app.component_voter')], $offered->getArguments());
+        static::assertSame([[
+            'priority' => 12,
+        ]], $offered->getTag('security.voter'));
+        static::assertFalse($offered->hasTag('access_control.voter'));
+    }
+
+    /**
+     * Security has its own voter for each of them, so offering them would count one answer twice.
+     */
+    public function testTheVotersTheComponentShipsAreNotOffered()
+    {
+        $container = $this->containerWithAccessControl();
+        foreach (self::COMPONENT_OWN_VOTERS as $id) {
+            $container->has($id) || $container->register($id);
+            $container->getDefinition($id)
+                ->addTag('access_control.voter');
+        }
+
+        new SecurityBridgePass()
+            ->process($container);
+
+        static::assertSame([], $container->findTaggedServiceIds('security.voter'));
+    }
+
+    /**
+     * Already asked by both, it would otherwise be counted twice on each side.
+     */
+    public function testAVoterThatSpeaksBothLanguagesIsLeftAlone()
+    {
+        $container = $this->containerWithAccessControl();
+        $container->register('app.voter')
+            ->addTag('security.voter')
+            ->addTag('access_control.voter');
+
+        new SecurityBridgePass()
+            ->process($container);
+
+        static::assertSame(['app.voter'], array_keys($container->findTaggedServiceIds('security.voter')));
+        static::assertSame(['app.voter'], array_keys($container->findTaggedServiceIds('access_control.voter')));
     }
 
     /**
@@ -871,7 +863,7 @@ final class SecurityBridgePassTest extends TestCase
         ]]);
         $container->register('security.authentication.trust_resolver', AuthenticationTrustResolver::class);
         $container->register('security.token_storage', TokenStorage::class);
-        $container->register('security.access.decision_manager');
+        $container->register('security.access.decision_manager', AccessDecisionManager::class);
 
         $loader = new PhpFileLoader($container, new FileLocator(dirname(__DIR__, 4) . '/src/symfony/src/Resources/config'));
         $loader->load('access_control.php');
@@ -879,18 +871,31 @@ final class SecurityBridgePassTest extends TestCase
 
         new SecurityBridgePass()
             ->process($container);
-        $container->getDefinition('access_control.authorization_checker')
-            ->setPublic(true);
         $container->getDefinition('access_control.manager')
             ->setPublic(true);
         $container->compile(true);
-
-        static::assertInstanceOf(AuthorizationCheckerAdapter::class, $container->get('access_control.authorization_checker'));
 
         $decision = $container->get('access_control.manager')
             ->decide(new AccessRequest(null, 'ROLE_ADMIN'));
 
         static::assertSame(DecisionVote::ACCESS_DENIED, $decision->decision);
+    }
+
+    /**
+     * Everything the component did not register, as it would be dumped.
+     *
+     * @return array<string, string>
+     */
+    private function servicesOfOthers(ContainerBuilder $container): array
+    {
+        $services = array_filter(
+            $container->getDefinitions() + $container->getAliases(),
+            static fn (string $id): bool => ! str_starts_with($id, 'access_control.'),
+            ARRAY_FILTER_USE_KEY,
+        );
+        ksort($services);
+
+        return array_map(serialize(...), $services);
     }
 
     /**
@@ -920,8 +925,6 @@ final class SecurityBridgePassTest extends TestCase
         $container = new ContainerBuilder();
         $container->register('security.access.decision_manager');
         $container->register('access_control.manager');
-        $container->register('access_control.access_decision_manager')
-            ->setArguments([null, null, null, 'permit_overrides']);
         $container->register('access_control.role_hierarchy', RoleHierarchy::class)->setArguments([[]]);
         $container->register('access_control.voter.role', RoleVoter::class)
             ->setArguments([new Reference('access_control.role_hierarchy'), 'ROLE_']);

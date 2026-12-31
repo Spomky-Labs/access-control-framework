@@ -38,8 +38,8 @@ trait AccessControlTrait
     /**
      * Security answers first whenever it is there. Deciding the other way round would quietly walk
      * past a firewall's own checker, which is the one failure an access control helper must not
-     * have. With AccessControlBundle registered the two reach the same voters anyway, its bridge
-     * having pointed security.access.decision_manager at the component.
+     * have. The two consult the same voters of the application, which AccessControlBundle shares
+     * between them.
      */
     protected function isGranted(mixed $attribute, mixed $subject = null): bool
     {

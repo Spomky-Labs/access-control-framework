@@ -66,20 +66,27 @@ class StrategyParityKernel extends Kernel
 
     protected function configureRoutes(RoutingConfigurator $routes): void
     {
-        $routes->add('strategy_parity', '/strategy-parity')
-            ->controller([$this, $this->shape === self::ACCESS_CONTROL ? 'answerWithoutSecurity' : 'answer']);
+        if ($this->shape !== self::ACCESS_CONTROL) {
+            $routes->add('security', '/security')
+                ->controller($this->answerOfSecurity(...));
+        }
+
+        if ($this->shape !== self::SECURITY) {
+            $routes->add('component', '/component')
+                ->controller($this->answerOfTheComponent(...));
+        }
     }
 
     /**
      * NOBODY_ANSWERS_THIS is what tells the all abstain rule apart: no voter of the fixture supports
      * it, so the answer is the rule alone.
      */
-    public function answer(Security $security): Response
+    public function answerOfSecurity(Security $security): Response
     {
         return new Response($security->isGranted($this->attribute) ? 'granted' : 'denied');
     }
 
-    public function answerWithoutSecurity(RequesterBoundChecker $checker): Response
+    public function answerOfTheComponent(RequesterBoundChecker $checker): Response
     {
         return new Response($checker->isGranted($this->attribute) ? 'granted' : 'denied');
     }

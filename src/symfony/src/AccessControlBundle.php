@@ -13,7 +13,7 @@ use Symfony\Component\HttpKernel\Bundle\Bundle;
 use Symfony\Component\Workflow\Event\GuardEvent;
 
 /**
- * Registering this bundle is the opt-in: from there on the AccessControl component decides.
+ * Registering this bundle changes no answer of Security: the component decides what is asked to it.
  */
 final class AccessControlBundle extends Bundle
 {
@@ -21,8 +21,8 @@ final class AccessControlBundle extends Bundle
      * Both passes are placed by priority rather than by registration order, which config/bundles.php
      * decides and this bundle does not.
      *
-     * The bridge has to run before AddSecurityVotersPass, which bails out once
-     * security.access.decision_manager is an alias. The workflow pass has to run before
+     * The bridge has to run before AddSecurityVotersPass, which hands Security its voters, those of
+     * the component included. The workflow pass has to run before
      * WorkflowGuardListenerPass, registered at priority 0, which throws on the services of
      * SecurityBundle before it could ever be told they are not needed.
      */

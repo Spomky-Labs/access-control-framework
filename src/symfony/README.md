@@ -1,6 +1,6 @@
 # Access Control Bundle for Symfony
 
-**Access Control Bundle** integrates the Access Control library into the Symfony full-stack framework. Registering it is the opt-in: from there on the component decides, and what asks Security follows, without a line changing in `security.yaml`.
+**Access Control Bundle** integrates the Access Control library into the Symfony full-stack framework. In an application that has Symfony Security, registering it changes none of its answers: the component decides what you ask it, starting with `#[AccessPolicy]`, and the two consult the same voters.
 
 # Installation
 

@@ -9,8 +9,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpKernel\KernelInterface;
 
 /**
- * The rules of security.access_control only hold where a firewall enforces them, and taking them
- * over does not widen that. The common case is the "dev" firewall of a Symfony application, whose
+ * The rules of security.access_control only hold where a firewall enforces them, and installing the
+ * bundle does not widen that. The common case is the "dev" firewall of a Symfony application, whose
  * security is off, next to a rule on "^/".
  */
 final class SecurityRulesScopeTest extends WebTestCase

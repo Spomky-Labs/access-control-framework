@@ -11,13 +11,9 @@ use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
 use Symfony\Bundle\SecurityBundle\SecurityBundle;
 use Symfony\Component\Config\Loader\LoaderInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
-use Symfony\Component\ExpressionLanguage\Expression;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Kernel;
 use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
-use Symfony\Component\Security\Core\Authentication\Token\NullToken;
-use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
-use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
 use Symfony\Component\Security\Core\Authorization\Strategy\UnanimousStrategy;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 use function md5;
@@ -58,27 +54,10 @@ class SeveralAttributesKernel extends Kernel
         return new Response('answered');
     }
 
-    /**
-     * The same attributes, asked of the decision manager the way the firewall asks it.
-     */
-    public function ask(AccessDecisionManagerInterface $accessDecisionManager, TokenStorageInterface $tokenStorage): Response
-    {
-        $attributes = $this->rule['roles'];
-        if (isset($this->rule['allow_if'])) {
-            $attributes[] = new Expression($this->rule['allow_if']);
-        }
-
-        $granted = $accessDecisionManager->decide($tokenStorage->getToken() ?? new NullToken(), $attributes, null, null, true);
-
-        return new Response(status: $granted ? 200 : 403);
-    }
-
     protected function configureRoutes(RoutingConfigurator $routes): void
     {
         $routes->add('page', '/page')
             ->controller($this->page(...));
-        $routes->add('ask', '/ask')
-            ->controller($this->ask(...));
     }
 
     protected function configureContainer(ContainerBuilder $container, LoaderInterface $loader): void

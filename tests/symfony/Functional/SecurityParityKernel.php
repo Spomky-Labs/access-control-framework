@@ -18,16 +18,15 @@ use Symfony\Component\Security\Core\User\InMemoryUser;
 /**
  * The very same application, with and without the bundle registered.
  *
- * Registering it points security.access.decision_manager at the component, so #[IsGranted] stops
- * being answered by Security and starts being answered by AccessControl without a line changing in
- * security.yaml. The security configuration below is therefore identical in both cases, on purpose.
+ * The security configuration below is identical in both cases, on purpose: installing the bundle
+ * asks for no change in security.yaml, and must change no answer.
  */
 class SecurityParityKernel extends Kernel
 {
     use MicroKernelTrait;
 
     public function __construct(
-        private readonly bool $switched
+        private readonly bool $withAccessControl
     ) {
         parent::__construct('test', true);
     }
@@ -37,7 +36,7 @@ class SecurityParityKernel extends Kernel
         yield new FrameworkBundle();
         yield new SecurityBundle();
 
-        if ($this->switched) {
+        if ($this->withAccessControl) {
             yield new AccessControlBundle();
         }
     }
@@ -161,7 +160,7 @@ class SecurityParityKernel extends Kernel
 
     public function getCacheDir(): string
     {
-        return sys_get_temp_dir() . '/access-control-bundle/parity-cache' . ($this->switched ? '-switched' : '');
+        return sys_get_temp_dir() . '/access-control-bundle/parity-cache' . ($this->withAccessControl ? '-both' : '');
     }
 
     public function getLogDir(): string

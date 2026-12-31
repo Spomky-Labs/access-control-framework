@@ -83,6 +83,22 @@ final class ChannelListenerTest extends TestCase
         static::assertSame('https://localhost/secure?page=2&sort=name', $event->getResponse()->getTargetUrl());
     }
 
+    /**
+     * An application installed under a path, or reached through its front controller, stays there.
+     */
+    public function testTheBaseUrlSurvivesTheRedirection()
+    {
+        $event = new RequestEvent(static::createStub(HttpKernelInterface::class), Request::create('http://localhost/shop/index.php/secure', server: [
+            'SCRIPT_NAME' => '/shop/index.php',
+            'SCRIPT_FILENAME' => '/var/www/shop/index.php',
+        ]), HttpKernelInterface::MAIN_REQUEST);
+
+        new ChannelListener(new AccessRuleMap([new AccessRule(new PathRequestMatcher('^/secure'), null, 'https')]))
+            ->onKernelRequest($event);
+
+        static::assertSame('https://localhost/shop/index.php/secure', $event->getResponse()->getTargetUrl());
+    }
+
     public function testNonStandardPortsAreCarriedOver()
     {
         $map = new AccessRuleMap([new AccessRule(new PathRequestMatcher('^/'), null, 'https')]);

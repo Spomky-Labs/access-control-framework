@@ -77,9 +77,8 @@ final class WorkflowGuardTest extends TestCase
     }
 
     /**
-     * The takeover is conditional, unlike the rest of the bridge. An application that has Security
-     * already reaches this component through the decision manager, so replacing the listener would
-     * buy nothing and would cost the trust resolver an expression may name.
+     * A guard is a question of Security where Security is, so its own listener stays: this component
+     * applies the guards of an application that has nobody else to do it.
      *
      * @return iterable<string, array{0: string, 1: class-string}>
      */

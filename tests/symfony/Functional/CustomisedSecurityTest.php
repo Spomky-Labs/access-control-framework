@@ -7,6 +7,7 @@ namespace AccessControl\Tests\Bundle\Functional;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpKernel\KernelInterface;
+use function array_keys;
 
 /**
  * What an application puts around a service of Security, or in its place, keeps having its say once
@@ -145,6 +146,56 @@ final class CustomisedSecurityTest extends WebTestCase
 
         static::assertSame($expected, $this->answersTo(array_keys($expected), false), 'Security did not answer what this test assumes.');
         static::assertSame($expected, $this->answersTo(array_keys($expected), true), 'Installing the bundle changed the answers.');
+    }
+
+    /**
+     * The voters of Security are answered by native ones on this side, unless the application changed
+     * them: its own then answers here too. The rest is about who answers Security, which leaves the
+     * component alone.
+     *
+     * @return iterable<string, array{0: array<string, mixed>, 1: array<string, int>}>
+     */
+    public static function provideCustomisationsForTheComponent(): iterable
+    {
+        yield 'nothing' => [[], [
+            '/component/held-role' => 200,
+            '/component/state' => 200,
+        ]];
+        yield 'a voter around the one of Security' => [[
+            'decorators' => [
+                'security.access.authenticated_voter' => AlwaysDenyingVoter::class,
+            ],
+        ], [
+            '/component/held-role' => 200,
+            '/component/state' => 403,
+        ]];
+        yield 'a voter in the place of the one of Security' => [[
+            'replacements' => [
+                'security.access.simple_role_voter' => AlwaysDenyingVoter::class,
+            ],
+        ], [
+            '/component/held-role' => 403,
+        ]];
+        yield 'a decision manager around the one of Security' => [[
+            'decorators' => [
+                'security.access.decision_manager' => AlwaysDenyingDecisionManager::class,
+            ],
+        ], [
+            '/component/held-role' => 200,
+            '/component/state' => 200,
+        ]];
+    }
+
+    /**
+     * @param array<string, mixed> $customisation
+     * @param array<string, int>   $expected
+     */
+    #[DataProvider('provideCustomisationsForTheComponent')]
+    public function testAVoterTheApplicationCustomisedAnswersTheComponentToo(array $customisation, array $expected)
+    {
+        self::$customisation = $customisation;
+
+        static::assertSame($expected, $this->answersTo(array_keys($expected), true));
     }
 
     /**

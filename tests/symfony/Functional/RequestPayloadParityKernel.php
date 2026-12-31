@@ -18,7 +18,7 @@ use Symfony\Component\Security\Core\User\InMemoryUser;
 
 /**
  * An #[IsGranted] that votes on a #[MapRequestPayload] argument, under the three shapes a
- * migration goes through.
+ * migration goes through, and the attributes of the component on the same argument.
  */
 class RequestPayloadParityKernel extends Kernel
 {
@@ -63,6 +63,19 @@ class RequestPayloadParityKernel extends Kernel
         $routes->add('no_subject', '/no-subject')
             ->controller([RequestPayloadParityController::class, 'noSubject'])
             ->methods(['POST']);
+
+        foreach ([
+            'subject' => 'subject',
+            'nestedSubject' => 'nested-subject',
+            'conditionOnTheArguments' => 'condition-on-the-arguments',
+            'conditionOnTheArgs' => 'condition-on-the-args',
+            'noArgument' => 'no-argument',
+            'conditionOnTheRequest' => 'condition-on-the-request',
+        ] as $method => $path) {
+            $routes->add('policy_' . $method, '/policy/' . $path)
+                ->controller([AccessPolicyRequestPayloadController::class, $method])
+                ->methods(['POST']);
+        }
     }
 
     protected function configureContainer(ContainerBuilder $container, LoaderInterface $loader): void
@@ -123,6 +136,9 @@ class RequestPayloadParityKernel extends Kernel
         }
 
         $container->register(RequestPayloadParityController::class)
+            ->setPublic(true)
+            ->addTag('controller.service_arguments');
+        $container->register(AccessPolicyRequestPayloadController::class)
             ->setPublic(true)
             ->addTag('controller.service_arguments');
     }

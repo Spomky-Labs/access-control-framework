@@ -38,6 +38,7 @@ class StrategyParityKernel extends Kernel
      * @param array<mixed> $decisionManager the security.access_decision_manager block
      * @param array<mixed> $accessControl   the access_control block
      * @param string       $attribute       the question asked, THING being the one the fixture voters answer
+     * @param int|null     $priority        the priority of a voter that grants everything, null for no such voter
      */
     public function __construct(
         private readonly string $shape,
@@ -45,6 +46,7 @@ class StrategyParityKernel extends Kernel
         private readonly array $decisionManager = [],
         private readonly array $accessControl = [],
         private readonly string $attribute = 'THING',
+        private readonly ?int $priority = null,
     ) {
         parent::__construct('test', true);
     }
@@ -138,13 +140,22 @@ class StrategyParityKernel extends Kernel
                 ->addTag('security.voter');
         }
 
+        if ($this->priority !== null) {
+            [$class, $tag] = $this->shape === self::ACCESS_CONTROL ? [GrantingEverythingAccessControlVoter::class, 'access_control.voter'] : [GrantingEverythingVoter::class, 'security.voter'];
+
+            $container->register($class)
+                ->addTag($tag, [
+                    'priority' => $this->priority,
+                ]);
+        }
+
         $container->register(AlwaysDenyingStrategy::class);
         $container->register(AlwaysDenyingDecisionManager::class);
     }
 
     public function getCacheDir(): string
     {
-        return sys_get_temp_dir() . '/access-control-bundle-strategy/' . $this->shape . '/' . md5(serialize([$this->voters, $this->decisionManager, $this->accessControl, $this->attribute]));
+        return sys_get_temp_dir() . '/access-control-bundle-strategy/' . $this->shape . '/' . md5(serialize([$this->voters, $this->decisionManager, $this->accessControl, $this->attribute, $this->priority]));
     }
 
     public function getLogDir(): string

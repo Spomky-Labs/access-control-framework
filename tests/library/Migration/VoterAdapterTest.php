@@ -15,11 +15,15 @@ use AccessControl\Tests\Fixtures\FakeUser;
 use AccessControl\Tests\Fixtures\Post;
 use AccessControl\Tests\Fixtures\SecurityPostVoter;
 use AccessControl\Tests\Fixtures\StandaloneRequester;
+use AccessControl\Tests\Fixtures\TokenRecordingSecurityVoter;
 use PHPUnit\Framework\TestCase;
 use stdClass;
+use Symfony\Component\Security\Core\Authentication\Token\NullToken;
+use Symfony\Component\Security\Core\Authentication\Token\OfflineTokenInterface;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface as SecurityVoterInterface;
+use Symfony\Component\Security\Core\User\InMemoryUser;
 
 /**
  * An application voter written against Security, answering through this component untouched.
@@ -84,6 +88,51 @@ final class VoterAdapterTest extends TestCase
 
         static::assertSame(DecisionVote::ACCESS_ABSTAIN, $outcome->decision);
         static::assertStringContainsString('only votes on a security token', $outcome->reasons[0] ?? '');
+    }
+
+    /**
+     * Security never hands a null token to a voter: it stands a NullToken in for the missing one, so
+     * its voters answer for a visitor nobody knows as they do for anybody else.
+     */
+    public function testAMissingRequesterIsTheNullTokenOfSecurity()
+    {
+        $voter = new TokenRecordingSecurityVoter(SecurityVoterInterface::ACCESS_DENIED);
+
+        $outcome = new VoterAdapter($voter)
+            ->vote(new AccessRequest(null, 'EDIT'));
+
+        static::assertSame(DecisionVote::ACCESS_DENIED, $outcome->decision);
+        static::assertInstanceOf(NullToken::class, $voter->tokens[0] ?? null);
+    }
+
+    /**
+     * What AuthorizationChecker::isGrantedForUser() does: a user asked about without being logged in
+     * travels in an offline token.
+     */
+    public function testAUserIsWrappedInTheOfflineTokenOfSecurity()
+    {
+        $user = new InMemoryUser('alice', null, ['ROLE_EDITOR']);
+        $voter = new TokenRecordingSecurityVoter(SecurityVoterInterface::ACCESS_GRANTED);
+
+        $outcome = new VoterAdapter($voter)
+            ->vote(new AccessRequest($user, 'EDIT'));
+
+        $token = $voter->tokens[0] ?? null;
+        static::assertSame(DecisionVote::ACCESS_GRANTED, $outcome->decision);
+        static::assertInstanceOf(OfflineTokenInterface::class, $token);
+        static::assertSame($user, $token->getUser());
+        static::assertSame(['ROLE_EDITOR'], $token->getRoleNames());
+    }
+
+    public function testATokenIsHandedOverUntouched()
+    {
+        $token = $this->token();
+        $voter = new TokenRecordingSecurityVoter(SecurityVoterInterface::ACCESS_GRANTED);
+
+        new VoterAdapter($voter)
+            ->vote(new AccessRequest($token, 'EDIT'));
+
+        static::assertSame([$token], $voter->tokens);
     }
 
     public function testACacheableVoterKeepsItsFiltering()

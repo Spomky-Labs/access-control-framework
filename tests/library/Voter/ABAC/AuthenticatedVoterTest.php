@@ -13,6 +13,7 @@ use AccessControl\Tests\Fixtures\FakeToken;
 use AccessControl\Tests\Fixtures\FakeUser;
 use AccessControl\Tests\Fixtures\StandaloneRequester;
 use AccessControl\Voter\ABAC\AuthenticatedVoter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Security\Core\Authentication\AuthenticationTrustResolver;
 use Symfony\Component\Security\Core\Authentication\Token\AbstractToken;
@@ -48,6 +49,32 @@ final class AuthenticatedVoterTest extends TestCase
 
         static::assertSame(DecisionVote::ACCESS_ABSTAIN, $outcome->decision);
         static::assertSame(['The requester is not an instance of TokenInterface.'], $outcome->reasons);
+    }
+
+    /**
+     * Nobody at all is nobody authenticated, which is an answer rather than nothing to say. Security
+     * answers it the same way, off the NullToken it stands in for the missing one.
+     */
+    #[DataProvider('provideAuthenticationStates')]
+    public function testAMissingRequesterIsDeniedEveryAuthenticationState(string $state): void
+    {
+        $outcome = $this->createVoter()
+            ->vote(new AccessRequest(null, $state));
+
+        static::assertSame(DecisionVote::ACCESS_DENIED, $outcome->decision);
+        static::assertSame(['There is no requester.'], $outcome->reasons);
+    }
+
+    /**
+     * @return iterable<string, array{0: string}>
+     */
+    public static function provideAuthenticationStates(): iterable
+    {
+        yield 'fully authenticated' => ['IS_AUTHENTICATED_FULLY'];
+        yield 'authenticated or remembered' => ['IS_AUTHENTICATED_REMEMBERED'];
+        yield 'authenticated' => ['IS_AUTHENTICATED'];
+        yield 'remembered' => ['IS_REMEMBERED'];
+        yield 'impersonator' => ['IS_IMPERSONATOR'];
     }
 
     public function testUnknownAttributeMakesTheVoterAbstain(): void

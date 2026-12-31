@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace AccessControl\Tests\Migration;
 
 use AccessControl\AccessControlManager;
+use AccessControl\Bridge\Security\VoterAdapter;
 use AccessControl\Requester\StaticRequesterProvider;
 use AccessControl\RequesterBoundChecker;
 use AccessControl\Strategy\PermitOverridesStrategy;
+use AccessControl\Tests\Fixtures\Post;
+use AccessControl\Tests\Fixtures\SecurityPostVoter;
 use AccessControl\Twig\AccessControlExtension;
 use AccessControl\Voter\ABAC\AuthenticatedVoter;
 use AccessControl\Voter\RBAC\RoleVoter;
@@ -64,6 +67,21 @@ final class TwigFunctionsParityTest extends TestCase
                 ->isGrantedForUser($user, $attribute),
             $attribute,
         );
+    }
+
+    /**
+     * A voter written against Security is asked about the user a template names, as it is about the
+     * one who is logged in.
+     */
+    public function testIsGrantedForUserAsksTheVotersOfTheApplication()
+    {
+        $user = new InMemoryUser('alice', null, ['ROLE_ADMIN']);
+        $manager = new AccessControlManager([new PermitOverridesStrategy()], [new VoterAdapter(new SecurityPostVoter())]);
+        $extension = new AccessControlExtension(new RequesterBoundChecker($manager, new StaticRequesterProvider($this->token())), $manager);
+        $securityExtension = new TwigSecurityExtension(new AuthorizationChecker(new TokenStorage(), new AccessDecisionManager([new SecurityPostVoter()])));
+
+        static::assertTrue($securityExtension->isGrantedForUser($user, 'read', new Post('Hello')), 'Security did not answer what this test assumes.');
+        static::assertTrue($extension->isGrantedForUser($user, 'read', new Post('Hello')));
     }
 
     /**

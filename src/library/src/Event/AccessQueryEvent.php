@@ -10,7 +10,7 @@ use Symfony\Contracts\EventDispatcher\Event;
 /**
  * One thing a caller wanted to know, whatever number of decisions it took to answer.
  *
- * A composite policy asks a question per branch, and a firewall rule naming several roles asks one
+ * A composite policy asks a question per branch, and a URL rule naming several roles asks one
  * per role, so a flat log of decisions cannot say which of them were the same question. This closes
  * a question, and everything recorded since the previous one belongs to it.
  */

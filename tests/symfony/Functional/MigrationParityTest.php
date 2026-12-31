@@ -128,17 +128,10 @@ final class MigrationParityTest extends WebTestCase
     }
 
     /**
-     * access_decision() is delegated to Security, but what it hands back is filled by whoever holds
-     * the decision manager, which is this component from the moment the bundle is registered.
-     *
-     * Measured before the fix: the verdict and the votes travelled, the algorithm did not. A
-     * template printing access_decision(...).strategy said "affirmative" and started saying nothing
-     * at all, which is a loss no error reports.
-     *
-     * The word is the one security.yaml used, not this component's name for the same algorithm: a
-     * template that printed "affirmative" must not start printing "permit_overrides" either.
+     * access_decision() is Security's, down to the word security.yaml uses for the algorithm and to
+     * the number of votes: a template that prints them prints the same once the bundle is installed.
      */
-    public function testTheDelegatedDecisionIsFilledInFull()
+    public function testTheDecisionOfSecurityIsTheSame()
     {
         $security = $this->contentOf(MigrationParityKernel::SECURITY, '/security-only', 'alice');
         $both = $this->contentOf(MigrationParityKernel::BOTH, '/security-only', 'alice');
@@ -172,11 +165,10 @@ final class MigrationParityTest extends WebTestCase
     }
 
     /**
+     * With both bundles Security keeps what is asked to it, and its hierarchy is read through the
+     * adapter rather than built twice.
+     *
      * @return iterable<string, array{0: string, 1: array<string, string>}>
-     */
-    /**
-     * With both bundles the rules were declared under security.access_control and are enforced here,
-     * as is the hierarchy, read through the adapter rather than built twice.
      */
     public static function provideIntegrations(): iterable
     {
@@ -184,16 +176,14 @@ final class MigrationParityTest extends WebTestCase
             'security_bundle' => '1',
             'rules' => 'security',
             'role_hierarchy' => 'security',
-            'decisions' => 'component',
-            'is_granted' => 'component',
-            'twig' => 'component',
+            'is_granted' => 'security',
+            'twig' => 'security',
         ]];
 
         yield 'this bundle alone' => [MigrationParityKernel::ACCESS_CONTROL, [
             'security_bundle' => '',
             'rules' => 'component',
             'role_hierarchy' => 'component',
-            'decisions' => 'component',
             'is_granted' => 'component',
             'twig' => 'component',
         ]];

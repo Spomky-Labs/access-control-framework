@@ -12,10 +12,9 @@ use Symfony\Component\HttpKernel\KernelInterface;
  * The combining algorithm an application chose must give the same answer under the three shapes it
  * can have: SecurityBundle alone, both bundles, and this bundle alone.
  *
- * The first two compare a migration: same security.yaml, one bundle more. Measured before the
- * algorithm was carried over, three of the four silently fell back to this component's default and
- * started granting what the application refused. No unit test would have seen it, both stacks
- * answering correctly on their own; only the configuration failed to travel.
+ * The first two compare a migration: same security.yaml, one bundle more. The component is asked too
+ * in the second, where the algorithm and the voters are the ones Security was given: left behind,
+ * its own default would grant what the application refuses.
  *
  * The third compares a vocabulary: the same voters and the same algorithm written on this
  * component's own key, which is where an application arrives at the end of the migration.
@@ -89,6 +88,7 @@ final class StrategyParityTest extends WebTestCase
         try {
             $security = $this->answerOf(StrategyParityKernel::SECURITY, self::MAJORITY_DENIES, $decisionManager);
             $both = $this->answerOf(StrategyParityKernel::BOTH, self::MAJORITY_DENIES, $decisionManager);
+            $component = $this->answerOfTheComponentWithSecurity(self::MAJORITY_DENIES, $decisionManager);
             $alone = $this->answerOf(StrategyParityKernel::ACCESS_CONTROL, self::MAJORITY_DENIES, [], $accessControl);
         } finally {
             self::$attribute = 'THING';
@@ -96,6 +96,7 @@ final class StrategyParityTest extends WebTestCase
 
         static::assertSame($expected, $security, 'Security did not answer what this test assumes.');
         static::assertSame($security, $both, 'Installing the bundle changed the answer.');
+        static::assertSame($security, $component, 'The component does not answer like the Security it shares the application with.');
         static::assertSame($security, $alone, 'The component alone does not answer like Security.');
     }
 
@@ -199,9 +200,11 @@ final class StrategyParityTest extends WebTestCase
     {
         $security = $this->answerOf(StrategyParityKernel::SECURITY, $voters, $decisionManager);
         $both = $this->answerOf(StrategyParityKernel::BOTH, $voters, $decisionManager);
+        $component = $this->answerOfTheComponentWithSecurity($voters, $decisionManager);
 
         static::assertSame($expected, $security, 'Security did not answer what this test assumes.');
         static::assertSame($security, $both, 'Installing the bundle changed the answer.');
+        static::assertSame($security, $component, 'The component does not answer like the Security it shares the application with.');
 
         if ($accessControl === null) {
             return;
@@ -213,7 +216,8 @@ final class StrategyParityTest extends WebTestCase
     }
 
     /**
-     * The first voter that has something to say settles it, so the order is the answer. Security asks
+     * The first voter that has something to say settles it, so the order is the answer, and it is the
+     * same whichever of the two is asked. Security asks
      * its own voters at 250 and 245, ahead of a voter an application gives no priority or a low one.
      *
      * @return iterable<string, array{0: string, 1: int, 2: string}>
@@ -241,6 +245,9 @@ final class StrategyParityTest extends WebTestCase
             $both = $this->answerOf(StrategyParityKernel::BOTH, [], [
                 'strategy' => 'priority',
             ]);
+            $component = $this->answerOfTheComponentWithSecurity([], [
+                'strategy' => 'priority',
+            ]);
         } finally {
             self::$attribute = 'THING';
             self::$priority = null;
@@ -248,6 +255,7 @@ final class StrategyParityTest extends WebTestCase
 
         static::assertSame($expected, $security, 'Security did not answer what this test assumes.');
         static::assertSame($security, $both, 'Installing the bundle changed the answer.');
+        static::assertSame($security, $component, 'The component does not answer like the Security it shares the application with.');
     }
 
     /**
@@ -275,7 +283,7 @@ final class StrategyParityTest extends WebTestCase
      * @param array<mixed> $decisionManager
      * @param array<mixed> $accessControl
      */
-    private function answerOf(string $shape, array $voters, array $decisionManager, array $accessControl = []): string
+    private function answerOf(string $shape, array $voters, array $decisionManager, array $accessControl = [], ?string $path = null): string
     {
         self::$shape = $shape;
         self::$voters = $voters;
@@ -284,12 +292,24 @@ final class StrategyParityTest extends WebTestCase
         self::ensureKernelShutdown();
 
         $client = static::createClient();
-        $client->request('GET', '/strategy-parity', server: [
+        $client->request('GET', $path ?? ($shape === StrategyParityKernel::ACCESS_CONTROL ? '/component' : '/security'), server: [
             'PHP_AUTH_USER' => 'alice',
             'PHP_AUTH_PW' => 'pa$$word',
         ]);
 
         return $client->getResponse()
             ->getContent();
+    }
+
+    /**
+     * What #[AccessPolicy] would answer in an application that has the two bundles, with the voters
+     * and the algorithm it declared for Security.
+     *
+     * @param list<bool>   $voters
+     * @param array<mixed> $decisionManager
+     */
+    private function answerOfTheComponentWithSecurity(array $voters, array $decisionManager): string
+    {
+        return $this->answerOf(StrategyParityKernel::BOTH, $voters, $decisionManager, path: '/component');
     }
 }

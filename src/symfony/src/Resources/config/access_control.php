@@ -85,8 +85,8 @@ return static function (ContainerConfigurator $container) {
         ->alias(RequesterProviderInterface::class, 'access_control.requester_provider')
 
         // The component carries its own implementation, so that it works without Security at all.
-        // With Security, the bridge aliases this onto security.role_hierarchy, whose contract now
-        // extends ours, so a single object serves both stacks.
+        // With Security, the bridge aliases this onto an adapter around security.role_hierarchy, so
+        // that a single object serves both stacks.
         ->set('access_control.role_hierarchy', RoleHierarchy::class)
             ->args([param('access_control.role_hierarchy.roles')])
         ->alias(RoleHierarchyInterface::class, 'access_control.role_hierarchy')
@@ -96,7 +96,8 @@ return static function (ContainerConfigurator $container) {
         // one, and the other authentication states become decidable from there on.
         //
         // The priorities of the voters are those Security gives its own: under first_applicable the
-        // order is the answer, and a voter of the application comes around the same two marks.
+        // order is the answer, and a voter of the application comes around the same two marks
+        // whichever side asks it.
         ->set('access_control.voter.authenticated', AuthenticatedVoter::class)
             ->args([null])
             ->tag('access_control.voter', [

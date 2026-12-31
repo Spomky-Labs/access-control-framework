@@ -54,17 +54,16 @@ final class AccessControlExtension extends Extension
      * container is compiled.
      *
      * The three "configured" flags say whether the algorithm and its two rules were chosen or merely
-     * defaulted. The bridge reads security.access_decision_manager and points them at it, so that an
+     * defaulted. The bridge reads security.access_decision_manager and sets them after it, so that an
      * application that has Security declares its combining algorithm once, where it always did, and
      * an explicit choice is the one thing the bridge may not override.
      *
      * The strategy alias is filled by the bridge with the name security.yaml gives the same
      * algorithm, so the panel shows the developer the word they wrote rather than only the XACML one.
      *
-     * The integration map says what the bundle ends up answering and what it leaves where it was.
-     * Written here as the shape of an application that has no Security, and corrected by the bridge
-     * as it decides. Nothing else says which of the two an application is in, and the two look alike
-     * from the outside until a question is answered by the wrong engine.
+     * The integration map says what the component answers and what Security does. Written here as the
+     * shape of an application that has no Security, and corrected by the bridge. Nothing else says
+     * which of the two an application is in, and the two look alike from the outside.
      *
      * The role hierarchy is declared here only by an application without Security: with one, the
      * bridge points our service at security.role_hierarchy, and declaring it twice is refused there.
@@ -106,12 +105,12 @@ final class AccessControlExtension extends Extension
         $container->setParameter('.access_control.default_strategy_alias', null);
         $container->setParameter('.access_control.integration', [
             'security_bundle' => false,
-            'decisions' => 'component',
             'rules' => $config['rules'] ? 'component' : 'none',
             'is_granted' => class_exists(IsGranted::class) ? 'component' : 'none',
             'twig' => class_exists(Environment::class) ? 'component' : 'none',
             'role_hierarchy' => 'component',
             'bridged_voters' => 0,
+            'offered_voters' => 0,
         ]);
         $container->setParameter('access_control.role_prefix', $config['role_prefix']);
         $container->setParameter('access_control.role_hierarchy.roles', $config['role_hierarchy']);

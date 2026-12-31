@@ -24,8 +24,8 @@ return static function (ContainerConfigurator $container) {
             ])
             ->tag('kernel.event_subscriber')
 
-        // Enforces the channel whichever key declares it, SecurityBridgePass taking the listener of
-        // Security out of the firewalls. Removed by the extension when no rule requires a channel.
+        // Enforces the channel of the rules declared here, whether Security is there or not. Removed
+        // by the extension when no rule requires a channel.
         ->set('access_control.listener.channel', ChannelListener::class)
             ->args([
                 service('access_control.rule_map'),

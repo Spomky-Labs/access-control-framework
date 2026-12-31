@@ -17,21 +17,19 @@ use function sprintf;
 /**
  * The same application with and without this bundle registered.
  *
- * Registering it points security.access.decision_manager at the component, so #[IsGranted] stops
- * being answered by Security and starts being answered by AccessControl without a line changing in
- * security.yaml. Comparing the two applications is therefore the migration itself, and the only
- * honest way to compare: inside the switched application both attributes run on the same engine, so
- * nothing there could prove a parity.
+ * Security answers what is asked to it in both, so installing the bundle must change no answer.
+ * And with the bundle, #[AccessPolicy] must answer what #[IsGranted] answers, or a controller could
+ * not move from the one to the other.
  */
 final class SecurityParityTest extends WebTestCase
 {
     use AccessControlAssertionsTrait;
 
-    private static bool $switched = true;
+    private static bool $withAccessControl = true;
 
     protected static function createKernel(array $options = []): KernelInterface
     {
-        return new SecurityParityKernel(self::$switched);
+        return new SecurityParityKernel(self::$withAccessControl);
     }
 
     public static function provideQuestions(): iterable
@@ -47,25 +45,24 @@ final class SecurityParityTest extends WebTestCase
 
     /**
      * The heart of it: an untouched #[IsGranted] controller answers the same before and after the
-     * switch, the second time through the component.
+     * bundle is installed.
      */
     #[DataProvider('provideQuestions')]
-    public function testAnIsGrantedControllerAnswersAlikeBeforeAndAfterTheSwitch(string $route, string $user, int $expected)
+    public function testAnIsGrantedControllerAnswersAlikeBeforeAndAfter(string $route, string $user, int $expected)
     {
         $before = $this->statusOf(false, '/security/' . $route, $user);
         $after = $this->statusOf(true, '/security/' . $route, $user);
 
         static::assertSame($expected, $before, sprintf('Security answered %d on "%s".', $before, $route));
-        static::assertSame($before, $after, sprintf('The switch changed the answer on "%s" for "%s".', $route, $user));
+        static::assertSame($before, $after, sprintf('Installing the bundle changed the answer on "%s" for "%s".', $route, $user));
     }
 
     /**
-     * And within the switched application, the two ways of writing the requirement agree. Both run
-     * on the component here, so this is about the two attributes and their listeners, not about
-     * the two stacks.
+     * And within the application that has both, the two ways of writing the requirement agree: the
+     * first is answered by Security, the second by the component.
      */
     #[DataProvider('provideQuestions')]
-    public function testTheTwoAttributesAgreeOnceSwitched(string $route, string $user, int $expected)
+    public function testTheTwoAttributesAgree(string $route, string $user, int $expected)
     {
         $isGranted = $this->statusOf(true, '/security/' . $route, $user);
         $accessPolicy = $this->statusOf(true, '/access-control/' . $route, $user);
@@ -75,12 +72,11 @@ final class SecurityParityTest extends WebTestCase
     }
 
     /**
-     * The cases are grouped by what they exercise. First what reaches the decision manager, so what
-     * the switch actually changes: single roles, then "roles: [ROLE_ADMIN, ROLE_MANAGER]" where
-     * either one is enough and both branches are walked, since testing only the first would let a
-     * broken second go unnoticed, then allow_if, which travels as an Expression among the
-     * attributes. Last the matching side, which never reaches the decision manager and must come
-     * out untouched.
+     * The cases are grouped by what they exercise. First what reaches the decision manager: single
+     * roles, then "roles: [ROLE_ADMIN, ROLE_MANAGER]" where either one is enough and both branches
+     * are walked, since testing only the first would let a broken second go unnoticed, then
+     * allow_if, which travels as an Expression among the attributes. Last the matching side, which
+     * never reaches the decision manager.
      */
     public static function provideFirewallRules(): iterable
     {
@@ -116,67 +112,48 @@ final class SecurityParityTest extends WebTestCase
 
     /**
      * The matching side of a rule: method, ip, host, channel. None of it goes through the decision
-     * manager, so the switch has to leave it strictly alone.
+     * manager.
      */
     #[DataProvider('provideMatchingRules')]
-    public function testTheMatchingSideOfARuleIsUntouchedByTheSwitch(string $method, string $path, array $server, int $expected)
+    public function testTheMatchingSideOfARuleIsUntouched(string $method, string $path, array $server, int $expected)
     {
         $before = $this->statusOf(false, $path, 'bob', $method, $server);
         $after = $this->statusOf(true, $path, 'bob', $method, $server);
 
         static::assertSame($expected, $before, sprintf('Security answered %d on "%s".', $before, $path));
-        static::assertSame($before, $after, sprintf('The switch changed the answer on "%s".', $path));
+        static::assertSame($before, $after, sprintf('Installing the bundle changed the answer on "%s".', $path));
     }
 
     /**
      * The most used feature of the lot, and the one no attribute is involved in: the controllers
-     * behind these paths carry nothing at all, security.access_control alone guards them. Once the
-     * flag is on, it is the component that answers, and the security.yaml has not moved.
+     * behind these paths carry nothing at all, security.access_control alone guards them.
      */
     #[DataProvider('provideFirewallRules')]
-    public function testTheFirewallRulesAnswerAlikeBeforeAndAfterTheSwitch(string $path, string $user, int $expected)
+    public function testTheFirewallRulesAnswerAlikeBeforeAndAfter(string $path, string $user, int $expected)
     {
         $before = $this->statusOf(false, $path, $user);
         $after = $this->statusOf(true, $path, $user);
 
         static::assertSame($expected, $before, sprintf('Security answered %d on "%s".', $before, $path));
-        static::assertSame($before, $after, sprintf('The switch changed the answer on "%s" for "%s".', $path, $user));
+        static::assertSame($before, $after, sprintf('Installing the bundle changed the answer on "%s" for "%s".', $path, $user));
     }
 
     /**
-     * A firewall rule may name several roles, which Security satisfies with any one of them. That
-     * is the multi attribute call the adapter had to reproduce.
+     * The rules of the firewall are Security's to decide: the refusal is its own, and the log of the
+     * component holds nothing about it.
      */
-    public function testTheDenialOfAFirewallRuleIsRecorded()
+    public function testAFirewallRuleIsDecidedBySecurity()
     {
         $client = $this->clientFor(true);
         $client->request('GET', '/dashboard/admin', [], [], $this->credentials('bob'));
 
         static::assertSame(403, $client->getResponse()->getStatusCode());
-        $this->assertAccessWasDeniedOn('ROLE_ADMIN');
+        static::assertSame([], self::getAccessEventLog()->getDecisions());
     }
 
-    /**
-     * The two parts of a rule that actually reach the decision manager, seen from our own log so
-     * that "the answer is the same" cannot be confused with "the component was consulted".
-     */
-    public function testTheRolesAndTheExpressionAreDecidedByTheComponent()
+    private function statusOf(bool $withAccessControl, string $path, string $user, string $method = 'GET', array $server = []): int
     {
-        $client = $this->clientFor(true);
-
-        $client->request('GET', '/either', [], [], $this->credentials('bob'));
-        static::assertSame(403, $client->getResponse()->getStatusCode());
-        $this->assertAccessWasDeniedOn('ROLE_ADMIN');
-        $this->assertAccessWasDeniedOn('ROLE_MANAGER');
-
-        $client->request('GET', '/allow-if', [], [], $this->credentials('bob'));
-        static::assertSame(403, $client->getResponse()->getStatusCode());
-        static::assertNotEmpty(self::getAccessEventLog()->getDecisions());
-    }
-
-    private function statusOf(bool $switched, string $path, string $user, string $method = 'GET', array $server = []): int
-    {
-        $client = $this->clientFor($switched);
+        $client = $this->clientFor($withAccessControl);
         $client->request($method, $path, [], [], $server + $this->credentials($user));
 
         return $client->getResponse()
@@ -186,10 +163,10 @@ final class SecurityParityTest extends WebTestCase
     /**
      * Two applications in one test, so the previous kernel has to go before the next boots.
      */
-    private function clientFor(bool $switched): KernelBrowser
+    private function clientFor(bool $withAccessControl): KernelBrowser
     {
         static::ensureKernelShutdown();
-        self::$switched = $switched;
+        self::$withAccessControl = $withAccessControl;
 
         return static::createClient();
     }

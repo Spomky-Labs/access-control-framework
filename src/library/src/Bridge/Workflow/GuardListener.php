@@ -22,8 +22,8 @@ use Symfony\Component\Workflow\TransitionBlocker;
  * this bundle swaps the listener rather than touching any of that: Workflow keeps working exactly as
  * it does, and the day authorization leaves Security the replacement already exists and is tested.
  *
- * An application that has SecurityBundle keeps Workflow's listener, which already asks this
- * component through the decision manager. Only the shape with no Security at all is served here.
+ * An application that has SecurityBundle keeps Workflow's listener, which asks Security. Only the
+ * shape with no Security at all is served here.
  *
  * The expression is not put to the decision manager but to the expression voter alone. Going through
  * the manager would offer the guard to every other voter and combine the answers with the configured

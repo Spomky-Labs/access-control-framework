@@ -25,9 +25,9 @@ use function sprintf;
  * Lets a voter written against Security answer questions asked to this component.
  *
  * This is the piece the whole migration rests on. Every application has voters extending
- * Security's Voter, and without this they would simply stop being consulted the day the decision
- * manager is pointed at the component: no error, no deprecation, just access rules that quietly no
- * longer apply. Which is the worst failure an access control system can have.
+ * Security's Voter, and without this they would simply not be consulted the day #[IsGranted]
+ * becomes #[AccessPolicy]: no error, no deprecation, just access rules that quietly no longer
+ * apply. Which is the worst failure an access control system can have.
  */
 final readonly class VoterAdapter implements VoterInterface
 {

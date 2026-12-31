@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AccessControl\Tests\Bundle\Functional;
 
+use AccessControl\Attribute\AccessPolicy;
 use AccessControl\Bundle\AccessControlBundle;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
@@ -77,6 +78,18 @@ class CustomisedSecurityKernel extends Kernel
         return new Response('answered');
     }
 
+    #[AccessPolicy('ROLE_USER')]
+    public function heldRoleOfTheComponent(): Response
+    {
+        return new Response('answered');
+    }
+
+    #[AccessPolicy('IS_AUTHENTICATED_FULLY')]
+    public function stateOfTheComponent(): Response
+    {
+        return new Response('answered');
+    }
+
     public function page(): Response
     {
         return new Response('answered');
@@ -95,6 +108,10 @@ class CustomisedSecurityKernel extends Kernel
             ->controller($this->missingRole(...));
         $routes->add('state', '/state')
             ->controller($this->state(...));
+        $routes->add('held_role_of_the_component', '/component/held-role')
+            ->controller($this->heldRoleOfTheComponent(...));
+        $routes->add('state_of_the_component', '/component/state')
+            ->controller($this->stateOfTheComponent(...));
         $routes->add('template', '/template')
             ->controller($this->template(...));
         $routes->add('page', '/page/{path}')

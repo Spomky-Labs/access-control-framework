@@ -13,10 +13,8 @@ use Symfony\Component\HttpKernel\KernelInterface;
  * security.access_decision_manager.service, which SecurityExtension leaves here as an alias rather
  * than a definition.
  *
- * Reading that as "SecurityBundle is not registered" took the whole bridge out while the Twig
- * functions and #[IsGranted] had already been taken over, so the component answered them off a
- * requester provider that knows nobody. Measured: with a firewall and a logged in user, every
- * requester on this side was anonymous.
+ * Reading that as "SecurityBundle is not registered" would take the whole bridge out, and every
+ * requester of the component would be anonymous whoever is logged in.
  */
 final class ApplicationDecisionManagerTest extends WebTestCase
 {
@@ -36,7 +34,7 @@ final class ApplicationDecisionManagerTest extends WebTestCase
     public function testTheManagerTheApplicationNamedKeepsAnswering()
     {
         $client = static::createClient();
-        $client->request('GET', '/strategy-parity', server: [
+        $client->request('GET', '/security', server: [
             'PHP_AUTH_USER' => 'alice',
             'PHP_AUTH_PW' => 'pa$$word',
         ]);

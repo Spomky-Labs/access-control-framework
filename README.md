@@ -7,8 +7,9 @@ own: voters, combining algorithms, access policies declared as attributes, and d
 none of which needs an authentication stack to exist.
 
 This framework contains a PHP library and a Symfony bundle. Installing the bundle in an application that has Symfony
-Security changes nothing you can see: your voters keep being consulted, `#[IsGranted]` is read, `is_granted()` answers in
-your templates, and your `security.yaml` stays byte for byte what it was. What changed is who decides.
+Security changes none of its answers: Security keeps deciding `#[IsGranted]`, `is_granted()` and the rules of your
+`security.yaml`, and the component decides what you ask it, starting with `#[AccessPolicy]`. The two consult the same
+voters, so you move from one to the other a controller at a time.
 
 | Package | Repository | Version | Downloads |
 |---|---|---|---|

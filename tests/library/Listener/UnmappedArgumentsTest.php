@@ -61,6 +61,11 @@ final class UnmappedArgumentsTest extends TestCase
     {
         yield 'no subject' => [new AccessPolicy('ROLE_USER')];
         yield 'another argument' => [new AccessPolicy('EDIT', new Argument('slug'))];
+        yield 'an argument that holds a list' => [new AccessPolicy('EDIT', new Argument('tags'))];
+        yield 'several subjects' => [new AccessPolicy('EDIT', [
+            'slug' => new Argument('slug'),
+            'tags' => new Argument('tags'),
+        ])];
         yield 'an expression on the requester' => [new AccessPolicy(new Expression('is_granted("ROLE_USER") and user !== null'))];
         yield 'a condition on the request' => [new When(new Expression('request.isMethod("POST")'), [new AccessPolicy('ROLE_USER')])];
         yield 'a condition on the requester' => [new When(new Expression('requester === null'), [new AccessPolicy('ROLE_USER')])];
@@ -110,8 +115,8 @@ final class UnmappedArgumentsTest extends TestCase
     {
         return new ControllerArgumentsEvent(
             static::createStub(HttpKernelInterface::class),
-            static fn (string $slug, mixed $payload): Response => new Response($slug),
-            ['a-slug', $payload],
+            static fn (string $slug, mixed $payload, array $tags): Response => new Response($slug),
+            ['a-slug', $payload, ['a-tag']],
             new Request(),
             null,
         );

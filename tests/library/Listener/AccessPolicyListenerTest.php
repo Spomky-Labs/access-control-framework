@@ -30,9 +30,11 @@ use AccessControl\Tests\Fixtures\NotHandler;
 use AccessControl\Tests\Fixtures\Post;
 use AccessControl\Tests\Fixtures\PostVoter;
 use AccessControl\Voter\RBAC\RoleVoter;
+use LogicException;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Attribute\WithHttpStatus;
 use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
@@ -140,6 +142,19 @@ final class AccessPolicyListenerTest extends TestCase
             ->onKernelControllerArguments($this->createEvent('realWorldExample', [$post]));
 
         static::assertSame([$post], $this->postVoter->votedOn);
+    }
+
+    /**
+     * Asking the voters about the attribute that holds the place of the argument would be asking them
+     * something else than what the policy says, without a word.
+     */
+    public function testAnArgumentNobodyCanMapIsReported(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIsOrContains('AccessControlledController::realWorldExample" reads a controller argument that is not mapped from the request yet');
+
+        $this->createListener()
+            ->onKernelControllerArguments($this->createEvent('realWorldExample', [new MapRequestPayload()]));
     }
 
     /**

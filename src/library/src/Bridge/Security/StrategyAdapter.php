@@ -32,7 +32,7 @@ use function sprintf;
 final readonly class StrategyAdapter implements StrategyInterface
 {
     public function __construct(
-        private AccessDecisionStrategyInterface $strategy,
+        public AccessDecisionStrategyInterface $strategy,
         private string $name = 'security',
     ) {
     }

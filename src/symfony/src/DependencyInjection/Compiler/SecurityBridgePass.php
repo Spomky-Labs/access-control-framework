@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AccessControl\Bundle\DependencyInjection\Compiler;
 
+use AccessControl\Bridge\Security\AttributeListDecider;
+use AccessControl\Bridge\Security\AttributeListHandler;
 use AccessControl\Bridge\Security\RoleHierarchyAdapter;
 use AccessControl\Bridge\Security\StrategyAdapter;
 use AccessControl\Bridge\Security\VoterAdapter;
@@ -13,6 +15,7 @@ use AccessControl\Bundle\Twig\SecurityExtensionWithoutAuthorization;
 use ReflectionClass;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\Argument\IteratorArgument;
+use Symfony\Component\DependencyInjection\Argument\TaggedIteratorArgument;
 use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -166,6 +169,7 @@ class SecurityBridgePass implements CompilerPassInterface
         }
 
         $this->shareTheDecisionStrategy($container);
+        $this->askSeveralAttributesTogether($container);
         $this->note($container, 'decisions', 'component');
         $container->setAlias('security.access.decision_manager', 'access_control.access_decision_manager');
     }
@@ -352,6 +356,30 @@ class SecurityBridgePass implements CompilerPassInterface
         }
 
         $this->useStrategy($container, $name, 'security.access_decision_manager.strategy');
+    }
+
+    /**
+     * A rule of security.access_control naming several roles is one question to Security, and the
+     * algorithm sees it whole. The rules enforced here ask it as a policy, those a firewall keeps
+     * through the decision manager.
+     */
+    private function askSeveralAttributesTogether(ContainerBuilder $container): void
+    {
+        $container->register('access_control.attribute_list_decider', AttributeListDecider::class)
+            ->setArguments([
+                new Reference('access_control.manager'),
+                new TaggedIteratorArgument('access_control.strategy'),
+                new TaggedIteratorArgument('access_control.voter'),
+                '%access_control.default_strategy%',
+                '%access_control.allow_if_all_abstain%',
+            ]);
+
+        $container->register('access_control.policy_handler.attribute_list', AttributeListHandler::class)
+            ->setArguments([new Reference('access_control.attribute_list_decider')])
+            ->addTag('access_control.policy_handler');
+
+        $container->getDefinition('access_control.access_decision_manager')
+            ->setArgument(4, new Reference('access_control.attribute_list_decider'));
     }
 
     /**

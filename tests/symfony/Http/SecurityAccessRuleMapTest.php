@@ -6,7 +6,7 @@ namespace AccessControl\Tests\Bundle\Http;
 
 use AccessControl\Attribute\AccessPolicy;
 use AccessControl\Attribute\Argument;
-use AccessControl\Attribute\AtLeastOneOf;
+use AccessControl\Bridge\Security\AttributeList;
 use AccessControl\Bundle\Http\SecurityAccessRuleMap;
 use AccessControl\Http\AccessRule;
 use PHPUnit\Framework\TestCase;
@@ -26,18 +26,16 @@ final class SecurityAccessRuleMapTest extends TestCase
     }
 
     /**
-     * "roles: [A, B]" has always meant either of them, on whichever key, and an allow_if joins them.
+     * Security asks about them together, the allow_if of the rule among them, and its algorithm
+     * decides what a denial of one of them is worth.
      */
-    public function testARuleNamingSeveralIsSatisfiedByEither()
+    public function testARuleNamingSeveralIsOnePolicyOnTheWholeList()
     {
         $expression = new Expression('request.isSecure()');
 
         $rule = $this->ruleFor(['ROLE_ADMIN', $expression], 'https');
 
-        static::assertEquals(new AtLeastOneOf([
-            new AccessPolicy('ROLE_ADMIN', new Argument('request')),
-            new AccessPolicy($expression, new Argument('request')),
-        ]), $rule?->accessPolicy);
+        static::assertEquals(new AttributeList(['ROLE_ADMIN', $expression], new Argument('request')), $rule?->accessPolicy);
         static::assertSame('https', $rule->channel);
     }
 

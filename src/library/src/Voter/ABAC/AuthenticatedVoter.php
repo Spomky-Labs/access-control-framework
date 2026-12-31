@@ -35,7 +35,9 @@ final readonly class AuthenticatedVoter implements VoterInterface
      * a token.
      *
      * Every state below is a degree of authentication, and nothing authenticates without Security.
-     * Refusing rather than abstaining there is what keeps the answer fail-closed.
+     * Refusing rather than abstaining there is what keeps the answer fail-closed. The same goes for
+     * a missing requester: nobody is not authenticated, which is an answer, while a requester of
+     * another kind than a token may have a voter of its own that knows.
      */
     public function vote(AccessRequest $accessRequest): AccessOutcome
     {
@@ -50,6 +52,10 @@ final readonly class AuthenticatedVoter implements VoterInterface
 
         if ($attribute === AuthenticationState::IS_IMPERSONATOR && Actor::isActedFor($accessRequest->requester)) {
             return AccessOutcome::grant('Access granted by impersonator.');
+        }
+
+        if ($accessRequest->requester === null) {
+            return AccessOutcome::deny('There is no requester.');
         }
 
         if (! $accessRequest->requester instanceof TokenInterface) {

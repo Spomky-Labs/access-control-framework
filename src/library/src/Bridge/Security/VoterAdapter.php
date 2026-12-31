@@ -8,10 +8,14 @@ use AccessControl\AccessOutcome;
 use AccessControl\AccessRequest;
 use AccessControl\DecisionVote;
 use AccessControl\VoterInterface;
+use Symfony\Component\Security\Core\Authentication\Token\AbstractToken;
+use Symfony\Component\Security\Core\Authentication\Token\NullToken;
+use Symfony\Component\Security\Core\Authentication\Token\OfflineTokenInterface;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\CacheableVoterInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface as SecurityVoterInterface;
+use Symfony\Component\Security\Core\User\UserInterface;
 use function array_values;
 use function is_object;
 use function is_string;
@@ -60,20 +64,22 @@ final readonly class VoterAdapter implements VoterInterface
     }
 
     /**
-     * A voter of Security is typed on a token and cannot be handed anything else, so a requester of
-     * another kind leaves it with nothing to say rather than with an error.
+     * A voter of Security is typed on a token and cannot be handed anything else, so a requester that
+     * has no counterpart there leaves it with nothing to say rather than with an error.
      *
      * Each reason the voter added stays apart, and what it wrote in Vote::$extraData is carried
      * over for the combining algorithm, which reads it back through StrategyAdapter.
      */
     public function vote(AccessRequest $accessRequest): AccessOutcome
     {
-        if (! $accessRequest->requester instanceof TokenInterface) {
+        $token = self::tokenOf($accessRequest->requester);
+
+        if ($token === null) {
             return AccessOutcome::abstain(sprintf('"%s" only votes on a security token.', $this->voter::class));
         }
 
         $vote = new Vote();
-        $result = $this->voter->vote($accessRequest->requester, $accessRequest->subject, [$accessRequest->attribute], $vote);
+        $result = $this->voter->vote($token, $accessRequest->subject, [$accessRequest->attribute], $vote);
         $decision = match ($result) {
             SecurityVoterInterface::ACCESS_GRANTED => DecisionVote::ACCESS_GRANTED,
             SecurityVoterInterface::ACCESS_DENIED => DecisionVote::ACCESS_DENIED,
@@ -81,5 +87,28 @@ final readonly class VoterAdapter implements VoterInterface
         };
 
         return new AccessOutcome($decision, array_values($vote->reasons), extraData: $vote->extraData);
+    }
+
+    /**
+     * The token Security would have handed the voter for the same requester.
+     *
+     * It always has one: a NullToken when nobody is logged in, an offline token for a user it is
+     * asked about. Handing nothing over in those two cases would turn a voter that refuses into one
+     * that abstains, and the combining algorithms do not read the two alike.
+     */
+    private static function tokenOf(mixed $requester): ?TokenInterface
+    {
+        if ($requester === null) {
+            return new NullToken();
+        }
+
+        if ($requester instanceof UserInterface) {
+            $token = new class($requester->getRoles()) extends AbstractToken implements OfflineTokenInterface {};
+            $token->setUser($requester);
+
+            return $token;
+        }
+
+        return $requester instanceof TokenInterface ? $requester : null;
     }
 }

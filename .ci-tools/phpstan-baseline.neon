@@ -619,12 +619,6 @@ parameters:
 			path: ../src/symfony/src/DependencyInjection/Compiler/SecurityBridgePass.php
 
 		-
-			rawMessage: 'Binary operation "+" between mixed and array{null, array{}, null} results in an error.'
-			identifier: binaryOp.invalid
-			count: 1
-			path: ../src/symfony/src/DependencyInjection/Compiler/SecurityBridgePass.php
-
-		-
 			rawMessage: Binary operation "." between 'security.firewall…' and mixed results in an error.
 			identifier: binaryOp.invalid
 			count: 1
@@ -639,7 +633,7 @@ parameters:
 		-
 			rawMessage: Cannot use array destructuring on mixed.
 			identifier: offsetAccess.nonArray
-			count: 2
+			count: 1
 			path: ../src/symfony/src/DependencyInjection/Compiler/SecurityBridgePass.php
 
 		-
@@ -650,12 +644,6 @@ parameters:
 
 		-
 			rawMessage: 'Parameter #1 $array of function array_filter expects array, mixed given.'
-			identifier: argument.type
-			count: 1
-			path: ../src/symfony/src/DependencyInjection/Compiler/SecurityBridgePass.php
-
-		-
-			rawMessage: 'Parameter #1 $attributes of static method AccessControl\Bundle\DependencyInjection\Compiler\SecurityBridgePass::policyOf() expects list<string|Symfony\Component\DependencyInjection\Reference>, mixed given.'
 			identifier: argument.type
 			count: 1
 			path: ../src/symfony/src/DependencyInjection/Compiler/SecurityBridgePass.php

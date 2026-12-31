@@ -43,6 +43,18 @@ final class AccessControlExtensionTest extends TestCase
         ], $names);
     }
 
+    /**
+     * Twig keeps one of two extensions that publish the same function and says nothing, so the names
+     * that stay Security's are not published at all.
+     */
+    public function testTheNamesOfSecurityCanBeLeftToItsOwnExtension()
+    {
+        $manager = $this->createManager();
+        $extension = new AccessControlExtension(new RequesterBoundChecker($manager, new StaticRequesterProvider()), $manager, false);
+
+        static::assertSame(['access_control_decision', 'access_control_decision_for_user'], array_map(static fn ($function) => $function->getName(), $extension->getFunctions()));
+    }
+
     public function testARoleTheRequesterHolds()
     {
         static::assertTrue($this->createExtension()->isGranted('ROLE_ADMIN'));

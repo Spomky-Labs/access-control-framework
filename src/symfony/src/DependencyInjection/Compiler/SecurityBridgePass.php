@@ -4,15 +4,12 @@ declare(strict_types=1);
 
 namespace AccessControl\Bundle\DependencyInjection\Compiler;
 
-use AccessControl\Attribute\AccessPolicy;
-use AccessControl\Attribute\Argument;
-use AccessControl\Attribute\AtLeastOneOf;
 use AccessControl\Bridge\Security\RoleHierarchyAdapter;
 use AccessControl\Bridge\Security\StrategyAdapter;
 use AccessControl\Bridge\Security\VoterAdapter;
 use AccessControl\Bundle\Http\FirewallAccessRuleMap;
+use AccessControl\Bundle\Http\SecurityAccessRuleMap;
 use AccessControl\Bundle\Twig\SecurityExtensionWithoutAuthorization;
-use AccessControl\Http\AccessRule;
 use ReflectionClass;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\Argument\IteratorArgument;
@@ -23,11 +20,20 @@ use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Exception\InvalidArgumentException;
 use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
 use Symfony\Component\DependencyInjection\Reference;
+use Symfony\Component\Security\Core\Authorization\AccessDecisionManager;
+use Symfony\Component\Security\Core\Authorization\AuthorizationChecker;
 use Symfony\Component\Security\Core\Authorization\Strategy\AffirmativeStrategy;
 use Symfony\Component\Security\Core\Authorization\Strategy\ConsensusStrategy;
 use Symfony\Component\Security\Core\Authorization\Strategy\PriorityStrategy;
 use Symfony\Component\Security\Core\Authorization\Strategy\UnanimousStrategy;
-use function count;
+use Symfony\Component\Security\Core\Authorization\Voter\AuthenticatedVoter;
+use Symfony\Component\Security\Core\Authorization\Voter\ClosureVoter;
+use Symfony\Component\Security\Core\Authorization\Voter\ExpressionVoter;
+use Symfony\Component\Security\Core\Authorization\Voter\RoleHierarchyVoter;
+use Symfony\Component\Security\Core\Authorization\Voter\RoleVoter;
+use Symfony\Component\Security\Http\Firewall\AccessListener;
+use Symfony\Component\Security\Http\Firewall\ChannelListener;
+use function array_any;
 use function dirname;
 use function in_array;
 use function is_array;
@@ -46,16 +52,23 @@ use function sprintf;
 class SecurityBridgePass implements CompilerPassInterface
 {
     /**
-     * The voters Security ships, which the component replaces with native ones. Everything else
-     * tagged security.voter belongs to the application and is bridged rather than dropped.
+     * The voters Security ships, with their class and the native one the component replaces them with.
+     * Everything else tagged security.voter belongs to the application and is bridged rather than
+     * dropped.
      */
     private const array SECURITY_OWN_VOTERS = [
-        'security.access.simple_role_voter',
-        'security.access.role_hierarchy_voter',
-        'security.access.authenticated_voter',
-        'security.access.expression_voter',
-        'security.access.closure_voter',
+        'security.access.simple_role_voter' => [RoleVoter::class, 'access_control.voter.role'],
+        'security.access.role_hierarchy_voter' => [RoleHierarchyVoter::class, 'access_control.voter.role'],
+        'security.access.authenticated_voter' => [AuthenticatedVoter::class, 'access_control.voter.authenticated'],
+        'security.access.expression_voter' => [ExpressionVoter::class, 'access_control.voter.expression'],
+        'security.access.closure_voter' => [ClosureVoter::class, 'access_control.voter.closure'],
     ];
+
+    /**
+     * What SecurityBundle puts around its own services in debug mode, which is no choice of the
+     * application.
+     */
+    private const array SECURITY_OWN_DECORATORS = ['debug.security.access.decision_manager'];
 
     /**
      * The four combining algorithms Symfony ships, under the names each stack gives them. The
@@ -98,11 +111,14 @@ class SecurityBridgePass implements CompilerPassInterface
      * reading that as "SecurityBundle is not registered" took the whole bridge out. Measured, with
      * a firewall and a logged in user, every requester on this side became anonymous.
      *
-     * Then whether the decision manager is still SecurityBundle's to point elsewhere. An
-     * application that named one of its own has chosen who answers, and this bundle takes over
-     * nothing: routing #[IsGranted] or a template through the component would hand its questions to
-     * an engine it did not pick. Everything before that point still applies, the component's own
-     * entry points needing the requester and the hierarchy either way.
+     * Then whether the decision manager is still SecurityBundle's to point elsewhere. An application
+     * that named one of its own, or put one around it, has chosen who answers, and this bundle takes
+     * over nothing: routing #[IsGranted], a template or a rule of security.access_control through
+     * the component would hand its questions to an engine it did not pick. The component's own entry
+     * points still need the requester and the hierarchy either way.
+     *
+     * The same goes, one step above, for the authorization checker, which #[IsGranted] and the
+     * templates ask and the rules do not.
      *
      * The alias set last is the opt-in itself: from there on the component decides, and everything
      * that asks Security follows, without a line changing in security.yaml.
@@ -119,8 +135,10 @@ class SecurityBridgePass implements CompilerPassInterface
             return;
         }
 
+        $decidedByTheApplication = $this->belongsToTheApplication($container, 'security.access.decision_manager', AccessDecisionManager::class);
+
         $this->note($container, 'security_bundle', true);
-        $this->shareTheRules($container);
+        $this->shareTheRules($container, $decidedByTheApplication);
         $this->shareTheRoleHierarchy($container);
 
         if ($container->hasDefinition('access_control.voter.expression')) {
@@ -133,19 +151,56 @@ class SecurityBridgePass implements CompilerPassInterface
 
         $this->bridgeApplicationVoters($container);
 
-        if (! $container->hasDefinition('security.access.decision_manager')) {
+        if ($decidedByTheApplication || $this->belongsToTheApplication($container, 'security.authorization_checker', AuthorizationChecker::class)) {
+            $this->leaveTheIsGrantedAttribute($container);
+            $this->leaveTheTwigFunctions($container);
+        } else {
+            $this->takeOverTheIsGrantedAttribute($container);
+            $this->takeOverTheTwigFunctions($container);
+        }
+
+        if ($decidedByTheApplication) {
             $this->note($container, 'decisions', 'application');
-            $this->note($container, 'is_granted', $container->hasDefinition('controller.is_granted_attribute_listener') ? 'security' : 'none');
-            $this->note($container, 'twig', $container->hasDefinition('twig.extension.security') ? 'security' : 'none');
 
             return;
         }
 
         $this->shareTheDecisionStrategy($container);
-        $this->takeOverTheTwigFunctions($container);
-        $this->takeOverTheIsGrantedAttribute($container);
         $this->note($container, 'decisions', 'component');
         $container->setAlias('security.access.decision_manager', 'access_control.access_decision_manager');
+    }
+
+    /**
+     * Whether the application put something of its own in the place of a service of Security, or
+     * around it. What it put there has its say on every question that reaches the service, so the
+     * component may not answer in front of it.
+     *
+     * A service of the application's own is an alias, or a definition of another class. What another
+     * compiler pass adds after this one is not seen.
+     *
+     * @param class-string $class the class SecurityBundle gives the service
+     */
+    private function belongsToTheApplication(ContainerBuilder $container, string $id, string $class): bool
+    {
+        if (! $container->has($id)) {
+            return false;
+        }
+
+        if (! $container->hasDefinition($id)) {
+            return true;
+        }
+
+        $actual = $container->getParameterBag()
+            ->resolveValue($container->getDefinition($id)->getClass());
+
+        if ($actual !== null && $actual !== $class) {
+            return true;
+        }
+
+        return array_any(
+            $container->getDefinitions(),
+            static fn (Definition $definition, string $decorator): bool => ($definition->getDecoratedService()[0] ?? null) === $id && ! in_array($decorator, self::SECURITY_OWN_DECORATORS, true),
+        );
     }
 
     /**
@@ -190,6 +245,24 @@ class SecurityBridgePass implements CompilerPassInterface
     }
 
     /**
+     * The two functions stay Security's, whose authorization checker leads to what the application
+     * chose. The component's extension keeps the functions that are its own.
+     */
+    private function leaveTheTwigFunctions(ContainerBuilder $container): void
+    {
+        if (! $container->hasDefinition('twig.extension.security')) {
+            return;
+        }
+
+        $this->note($container, 'twig', 'security');
+
+        if ($container->hasDefinition('access_control.twig.extension')) {
+            $container->getDefinition('access_control.twig.extension')
+                ->setArgument(2, false);
+        }
+    }
+
+    /**
      * Two listeners would decide the same attribute and the requester would be asked twice for one
      * question, which the profiler would show as two. The component's is the one that answers, its
      * denial reaching the firewall through the bridge listener.
@@ -199,6 +272,19 @@ class SecurityBridgePass implements CompilerPassInterface
         if ($container->hasDefinition('controller.is_granted_attribute_listener') && $container->hasDefinition('access_control.listener.is_granted')) {
             $container->removeDefinition('controller.is_granted_attribute_listener');
         }
+    }
+
+    /**
+     * The attribute stays Security's, and is decided once for the same reason.
+     */
+    private function leaveTheIsGrantedAttribute(ContainerBuilder $container): void
+    {
+        if (! $container->hasDefinition('controller.is_granted_attribute_listener')) {
+            return;
+        }
+
+        $this->note($container, 'is_granted', 'security');
+        $container->removeDefinition('access_control.listener.is_granted');
     }
 
     /**
@@ -283,8 +369,11 @@ class SecurityBridgePass implements CompilerPassInterface
      * firewall's channel listener was a silent hole: measured, requires_channel declared here with
      * SecurityBundle registered served the page in the clear, ours removed and Security's with an
      * empty map to enforce.
+     *
+     * The rules stay in the firewalls when the application decides on its own, or when it put
+     * something of its own in the place of a listener that enforces them, or around it.
      */
-    private function shareTheRules(ContainerBuilder $container): void
+    private function shareTheRules(ContainerBuilder $container, bool $decidedByTheApplication): void
     {
         if (! $this->securityHasRules($container)) {
             return;
@@ -294,20 +383,26 @@ class SecurityBridgePass implements CompilerPassInterface
             throw new InvalidArgumentException('Access rules are declared under both "security.access_control" and "access_control.rules", which is the union of the two rather than one of them. Declare them all on one key.');
         }
 
+        $this->note($container, 'rules', 'security');
+
+        if ($decidedByTheApplication
+            || $this->belongsToTheApplication($container, 'security.access_listener', AccessListener::class)
+            || $this->belongsToTheApplication($container, 'security.channel_listener', ChannelListener::class)
+        ) {
+            return;
+        }
+
         $this->takeOverTheRulesOfSecurity($container);
     }
 
     /**
      * The rules of security.access_control, enforced by this component rather than by the firewall.
      *
-     * Read from the map SecurityExtension filled rather than from the configuration, which this
-     * bundle's extension is not allowed to see. Each call carries the matcher Security already
-     * built, so the whole matching side, path, host, port, ips, methods, route, attributes and a
-     * request_matcher of the application's own, is carried across without being reproduced.
-     *
-     * Only the attributes are translated, into the very shape the component's own key produces: one
-     * AccessPolicy per attribute, the request as its subject, and AtLeastOneOf above them, which is
-     * what "roles: [A, B]" has always meant on either key.
+     * They are not read here: SecurityAccessRuleMap asks the map of Security on every request, so
+     * the whole matching side, path, host, port, ips, methods, route, attributes and a
+     * request_matcher of the application's own, is Security's, and so is whatever is added to the map
+     * or put around it. The listener of the channels stays for the same reason, a rule that requires
+     * one being possibly still to come.
      *
      * The scope is carried across as well: a rule of Security only holds in a firewall whose security
      * is on, while the listeners of the component see every request.
@@ -317,24 +412,11 @@ class SecurityBridgePass implements CompilerPassInterface
      */
     private function takeOverTheRulesOfSecurity(ContainerBuilder $container): void
     {
-        $this->note($container, 'rules', 'security');
-        $rules = [];
-        $requiresChannel = false;
-
-        foreach ($container->getDefinition('security.access_map')->getMethodCalls() as [$method, $arguments]) {
-            if ($method !== 'add') {
-                continue;
-            }
-
-            [$matcher, $attributes, $channel] = $arguments + [null, [], null];
-            $rules[] = new Definition(AccessRule::class, [$matcher, self::policyOf($attributes), $channel]);
-            $requiresChannel = $requiresChannel || $channel !== null;
-        }
-
         new PhpFileLoader($container, new FileLocator(dirname(__DIR__, 2) . '/Resources/config'))->load('rules.php');
 
         $container->getDefinition('access_control.rule_map')
-            ->replaceArgument(0, $rules);
+            ->setClass(SecurityAccessRuleMap::class)
+            ->setArguments([new Reference('security.access_map')]);
 
         if ($container->has('security.firewall.map')) {
             $container->register('access_control.firewall_rule_map', FirewallAccessRuleMap::class)
@@ -342,30 +424,7 @@ class SecurityBridgePass implements CompilerPassInterface
                 ->setArguments([new Reference('.inner'), new Reference('security.firewall.map')]);
         }
 
-        if (! $requiresChannel) {
-            $container->removeDefinition('access_control.listener.channel');
-        }
-
         $this->takeTheRulesOutOfTheFirewalls($container);
-    }
-
-    /**
-     * @param list<string|Reference> $attributes the roles of the rule, plus its allow_if expression
-     *                                           as a reference to the service Security built for it
-     */
-    private static function policyOf(array $attributes): ?Definition
-    {
-        $policies = [];
-
-        foreach ($attributes as $attribute) {
-            $policies[] = new Definition(AccessPolicy::class, [$attribute, new Definition(Argument::class, ['request'])]);
-        }
-
-        return match (count($policies)) {
-            0 => null,
-            1 => $policies[0],
-            default => new Definition(AtLeastOneOf::class, [$policies]),
-        };
     }
 
     /**
@@ -496,14 +555,27 @@ class SecurityBridgePass implements CompilerPassInterface
      * consulted the day the decision manager is pointed at the component, with no error and no
      * deprecation: access rules that quietly no longer apply. Each one is therefore wrapped and
      * registered in the component's own collection, keeping the priority Security gives it.
+     *
+     * A voter of Security the application replaced, or put something around, is one of them. The
+     * native voter that would have stood in for it is then out of the collection, as it would answer
+     * the same question without the change the application made.
      */
     private function bridgeApplicationVoters(ContainerBuilder $container): void
     {
         $bridged = 0;
 
         foreach ($container->findTaggedServiceIds('security.voter') as $id => $tags) {
-            if (in_array($id, self::SECURITY_OWN_VOTERS, true)) {
-                continue;
+            if (isset(self::SECURITY_OWN_VOTERS[$id])) {
+                [$class, $native] = self::SECURITY_OWN_VOTERS[$id];
+
+                if (! $this->belongsToTheApplication($container, $id, $class)) {
+                    continue;
+                }
+
+                if ($container->hasDefinition($native)) {
+                    $container->getDefinition($native)
+                        ->clearTag('access_control.voter');
+                }
             }
 
             $container->register('access_control.voter.bridge.' . $id, VoterAdapter::class)

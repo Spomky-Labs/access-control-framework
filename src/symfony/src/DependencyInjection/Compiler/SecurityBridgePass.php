@@ -10,6 +10,7 @@ use AccessControl\Attribute\AtLeastOneOf;
 use AccessControl\Bridge\Security\RoleHierarchyAdapter;
 use AccessControl\Bridge\Security\StrategyAdapter;
 use AccessControl\Bridge\Security\VoterAdapter;
+use AccessControl\Bundle\Http\FirewallAccessRuleMap;
 use AccessControl\Bundle\Twig\SecurityExtensionWithoutAuthorization;
 use AccessControl\Http\AccessRule;
 use ReflectionClass;
@@ -308,6 +309,9 @@ class SecurityBridgePass implements CompilerPassInterface
      * AccessPolicy per attribute, the request as its subject, and AtLeastOneOf above them, which is
      * what "roles: [A, B]" has always meant on either key.
      *
+     * The scope is carried across as well: a rule of Security only holds in a firewall whose security
+     * is on, while the listeners of the component see every request.
+     *
      * The services of the rules are loaded here rather than by the extension, which only knows about
      * this component's own key and has nothing to register when the rules are declared on Security's.
      */
@@ -331,6 +335,12 @@ class SecurityBridgePass implements CompilerPassInterface
 
         $container->getDefinition('access_control.rule_map')
             ->replaceArgument(0, $rules);
+
+        if ($container->has('security.firewall.map')) {
+            $container->register('access_control.firewall_rule_map', FirewallAccessRuleMap::class)
+                ->setDecoratedService('access_control.rule_map')
+                ->setArguments([new Reference('.inner'), new Reference('security.firewall.map')]);
+        }
 
         if (! $requiresChannel) {
             $container->removeDefinition('access_control.listener.channel');

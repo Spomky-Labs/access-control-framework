@@ -22,10 +22,14 @@ use AccessControl\Tests\Fixtures\ConditionalPolicyCommand;
 use AccessControl\Tests\Fixtures\ExecuteLevelPolicyCommand;
 use AccessControl\Tests\Fixtures\FakeToken;
 use AccessControl\Tests\Fixtures\FakeUser;
+use AccessControl\Tests\Fixtures\InheritingInvokable;
 use AccessControl\Tests\Fixtures\InvokablePolicyCommand;
 use AccessControl\Tests\Fixtures\PlainCommand;
+use AccessControl\Tests\Fixtures\PlainInvokable;
 use AccessControl\Tests\Fixtures\SubjectRecordingVoter;
 use AccessControl\Voter\RBAC\RoleVoter;
+use Closure;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Command\LazyCommand;
@@ -66,6 +70,49 @@ final class ConsoleAccessPolicyListenerTest extends TestCase
 
         $this->createListener()
             ->onConsoleCommand($this->createEvent(new InvokablePolicyCommand()));
+    }
+
+    /**
+     * PHP says of an inherited method that its scope is the class declaring it, so the scope of the
+     * code alone does not name the class of the command.
+     *
+     * @param Closure(): callable $code
+     */
+    #[DataProvider('provideCodeOfACommandThatInheritsIt')]
+    public function testPolicyOfAClassThatInheritsItsCodeIsRead(Closure $code): void
+    {
+        $command = new Command('app:inheriting');
+        $command->setCode($code());
+
+        $this->expectException(AccessDeniedException::class);
+        $this->expectExceptionMessageIsOrContains('Nope.');
+
+        $this->createListener()
+            ->onConsoleCommand($this->createEvent($command));
+    }
+
+    /**
+     * @return iterable<string, array{0: Closure(): callable}>
+     */
+    public static function provideCodeOfACommandThatInheritsIt(): iterable
+    {
+        yield 'the object itself' => [
+            static fn (): callable => new InheritingInvokable(),
+        ];
+        yield 'a closure over the object' => [
+            static fn (): callable => new InheritingInvokable()->__invoke(...),
+        ];
+    }
+
+    public function testInvokableWithoutPolicyIsIgnored(): void
+    {
+        $command = new Command('app:plain');
+        $command->setCode(new PlainInvokable());
+
+        $this->createListener()
+            ->onConsoleCommand($this->createEvent($command));
+
+        $this->expectNotToPerformAssertions();
     }
 
     /**

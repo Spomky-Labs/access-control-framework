@@ -201,7 +201,7 @@ parameters:
 		-
 			rawMessage: 'Cannot call method isGranted() on mixed.'
 			identifier: method.nonObject
-			count: 4
+			count: 2
 			path: ../src/library/src/ExpressionLanguageProvider.php
 
 		-

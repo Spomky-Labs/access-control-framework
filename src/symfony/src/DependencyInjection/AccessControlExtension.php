@@ -242,12 +242,18 @@ final class AccessControlExtension extends Extension
      * The roles of a rule are satisfied by any one of them, which is what Security does inside each
      * of its voters, and AtLeastOneOf is how the component says exactly that. An allow_if joins them
      * as one more branch, so a rule carrying both grants on the expression alone.
+     *
+     * PUBLIC_ACCESS is granted to everybody, so it would open the rule whatever stands next to it.
+     * Security leaves it aside in such a rule and requires the rest, which nothing would tell to
+     * whoever moves the rule across.
      */
     private function createRulePolicy(array $rule): ?Definition
     {
         $accessPolicies = [];
+        $isPublic = false;
 
         foreach ($rule['roles'] as $role) {
+            $isPublic = $isPublic || $role === 'PUBLIC_ACCESS';
             $accessPolicies[] = new Definition(AccessPolicy::class, [$role, new Definition(Argument::class, ['request'])]);
         }
 
@@ -260,6 +266,10 @@ final class AccessControlExtension extends Extension
                 new Definition(Expression::class, [$rule['allow_if']]),
                 new Definition(Argument::class, ['request']),
             ]);
+        }
+
+        if ($isPublic && count($accessPolicies) > 1) {
+            throw new InvalidConfigurationException('"PUBLIC_ACCESS" opens a rule of "access_control.rules" to everybody, so the other "roles" and the "allow_if" next to it would never be read. Remove "PUBLIC_ACCESS" to require them, or keep it alone to open the rule.');
         }
 
         return match (count($accessPolicies)) {

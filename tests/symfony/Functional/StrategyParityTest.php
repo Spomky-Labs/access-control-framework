@@ -101,6 +101,29 @@ final class StrategyParityTest extends WebTestCase
     }
 
     /**
+     * The password sent with every request is no proof of a recent authentication, and an
+     * application without Security has none at all. The component refuses both, rather than having
+     * nothing to say where that is a grant.
+     */
+    public function testARecentAuthenticationIsRefusedWhereAbstainingGrants()
+    {
+        $allowing = [
+            'allow_if_all_abstain' => true,
+        ];
+        self::$attribute = 'IS_AUTHENTICATED_RECENTLY';
+
+        try {
+            $both = $this->answerOfTheComponentWithSecurity([], $allowing);
+            $alone = $this->answerOf(StrategyParityKernel::ACCESS_CONTROL, [], [], $allowing);
+        } finally {
+            self::$attribute = 'THING';
+        }
+
+        static::assertSame('denied', $both);
+        static::assertSame('denied', $alone);
+    }
+
+    /**
      * The last three cases each isolate one thing. The two ties leave the equality flag as the only
      * thing still deciding. And an algorithm of the application's own is wrapped by the bridge
      * rather than replaced, with nothing to compare it to without Security, that service being one

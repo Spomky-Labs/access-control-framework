@@ -16,11 +16,13 @@ use AccessControl\Voter\ABAC\AuthenticatedVoter;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Security\Core\Authentication\AuthenticationTrustResolver;
+use Symfony\Component\Security\Core\Authentication\AuthenticationTrustResolverInterface;
 use Symfony\Component\Security\Core\Authentication\Token\AbstractToken;
 use Symfony\Component\Security\Core\Authentication\Token\NullToken;
 use Symfony\Component\Security\Core\Authentication\Token\OfflineTokenInterface;
 use Symfony\Component\Security\Core\Authentication\Token\RememberMeToken;
 use Symfony\Component\Security\Core\Authentication\Token\SwitchUserToken;
+use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\InvalidArgumentException;
 use Symfony\Component\Security\Core\User\InMemoryUser;
@@ -76,6 +78,8 @@ final class AuthenticatedVoterTest extends TestCase
         yield 'authenticated' => ['IS_AUTHENTICATED'];
         yield 'remembered' => ['IS_REMEMBERED'];
         yield 'impersonator' => ['IS_IMPERSONATOR'];
+        yield 'recently authenticated' => ['IS_AUTHENTICATED_RECENTLY'];
+        yield 'very recently authenticated' => ['IS_AUTHENTICATED_VERY_RECENTLY'];
     }
 
     public function testUnknownAttributeMakesTheVoterAbstain(): void
@@ -125,6 +129,75 @@ final class AuthenticatedVoterTest extends TestCase
         yield 'authenticated or remembered' => ['IS_AUTHENTICATED_REMEMBERED', true, true];
         yield 'remembered' => ['IS_REMEMBERED', true, false];
         yield 'fully authenticated' => ['IS_AUTHENTICATED_FULLY', false, true];
+    }
+
+    /**
+     * The trust resolver of Symfony 8.2 tells a recent authentication, and its interface does not
+     * require it before 9.0. One that cannot tell has the state refused: having nothing to say would
+     * grant it where nobody answering is a grant.
+     */
+    #[DataProvider('provideRecentStates')]
+    public function testARecentAuthenticationNobodyCanTellIsDenied(string $state): void
+    {
+        $trustResolver = static::createStub(AuthenticationTrustResolverInterface::class);
+        $trustResolver->method('isAuthenticated')
+            ->willReturn(true);
+        $trustResolver->method('isFullFledged')
+            ->willReturn(true);
+
+        $outcome = new AuthenticatedVoter($trustResolver)
+            ->vote(new AccessRequest(new UsernamePasswordToken(new InMemoryUser('alice', null), 'main'), $state));
+
+        static::assertSame(DecisionVote::ACCESS_DENIED, $outcome->decision);
+    }
+
+    /**
+     * A cookie is no proof that somebody still holds the credentials, so a remembered user is not
+     * recently authenticated even if the trust resolver of the application says so.
+     */
+    #[DataProvider('provideRecentStates')]
+    public function testARememberedUserIsNeverRecentlyAuthenticated(string $state): void
+    {
+        $trustResolver = new class() implements AuthenticationTrustResolverInterface {
+            public function isAuthenticated(?TokenInterface $token = null): bool
+            {
+                return true;
+            }
+
+            public function isRememberMe(?TokenInterface $token = null): bool
+            {
+                return true;
+            }
+
+            public function isFullFledged(?TokenInterface $token = null): bool
+            {
+                return false;
+            }
+
+            public function isAuthenticatedRecently(?TokenInterface $token = null): bool
+            {
+                return true;
+            }
+
+            public function isAuthenticatedVeryRecently(?TokenInterface $token = null): bool
+            {
+                return true;
+            }
+        };
+
+        $outcome = new AuthenticatedVoter($trustResolver)
+            ->vote(new AccessRequest(new RememberMeToken(new InMemoryUser('alice', null), 'main'), $state));
+
+        static::assertSame(DecisionVote::ACCESS_DENIED, $outcome->decision);
+    }
+
+    /**
+     * @return iterable<string, array{0: string}>
+     */
+    public static function provideRecentStates(): iterable
+    {
+        yield 'recently' => ['IS_AUTHENTICATED_RECENTLY'];
+        yield 'very recently' => ['IS_AUTHENTICATED_VERY_RECENTLY'];
     }
 
     /**
